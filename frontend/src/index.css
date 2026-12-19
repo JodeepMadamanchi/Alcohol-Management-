@@ -1,0 +1,36 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    font-family: 'Manrope', system-ui, -apple-system, sans-serif;
+  }
+
+  body {
+    @apply bg-cream-100 text-charcoal-900 dark:bg-charcoal-950 dark:text-cream-100;
+  }
+}
+
+@layer components {
+  .civic-card {
+    @apply rounded-2xl border border-sage-200/80 bg-cream-50/95 shadow-soft dark:border-charcoal-700 dark:bg-charcoal-800/90;
+  }
+
+  .civic-pill {
+    @apply inline-flex items-center gap-1.5 rounded-full border border-sage-200 bg-sage-50 px-3 py-1 text-xs font-semibold tracking-wide text-forest-800 dark:border-charcoal-600 dark:bg-charcoal-800 dark:text-sage-200;
+  }
+
+  .btn-primary {
+    @apply inline-flex items-center justify-center gap-2 rounded-full bg-forest-900 px-6 py-3 text-sm font-semibold text-cream-50 transition-all hover:bg-forest-800 focus:outline-none focus:ring-2 focus:ring-marigold-400 focus:ring-offset-2 dark:bg-marigold-400 dark:text-charcoal-950 dark:hover:bg-marigold-300;
+  }
+
+  .btn-secondary {
+    @apply inline-flex items-center justify-center gap-2 rounded-full border border-forest-900/20 bg-cream-50 px-6 py-3 text-sm font-semibold text-forest-900 transition-all hover:border-forest-900/40 hover:bg-sage-50 focus:outline-none focus:ring-2 focus:ring-marigold-400 focus:ring-offset-2 dark:border-charcoal-600 dark:bg-charcoal-800 dark:text-cream-100 dark:hover:bg-charcoal-700;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
