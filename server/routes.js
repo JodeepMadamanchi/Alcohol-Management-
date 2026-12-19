@@ -17,6 +17,7 @@ import {
   getActivePolicy,
   getCitizenWellnessInsights,
   getHealthcareAreaAggregates,
+  getWeeklyLimitCooldown,
   recordTransaction,
   updatePolicySettings,
   updateVoluntaryLimits,
@@ -235,6 +236,7 @@ export function createApiRouter(store) {
         support_prompts_enabled: profile.support_prompts_enabled,
       },
       usage,
+      weekly_limit_cooldown: getWeeklyLimitCooldown(profile),
       common_policy: {
         version: policy.version,
         daily_limit_units: policy.daily_limit_units,
@@ -319,9 +321,16 @@ export function createApiRouter(store) {
         weekly: req.body?.voluntary_weekly_limit_units ?? null,
         monthly: req.body?.voluntary_monthly_limit_units ?? null,
       });
-      return res.json({ effective_limits: effective, disclaimer: DEMO_POLICY_DISCLAIMER });
+      return res.json({
+        effective_limits: effective,
+        weekly_limit_cooldown: getWeeklyLimitCooldown(profile),
+        disclaimer: DEMO_POLICY_DISCLAIMER,
+      });
     } catch (err) {
-      return res.status(400).json({ detail: err.message });
+      return res.status(err.status || 400).json({
+        detail: err.message,
+        ...(err.cooldown ? { weekly_limit_cooldown: err.cooldown } : {}),
+      });
     }
   });
 

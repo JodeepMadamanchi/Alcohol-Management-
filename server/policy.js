@@ -128,8 +128,53 @@ export function getEffectiveLimits(citizen, policy) {
   };
 }
 
-export function updateVoluntaryLimits(store, { actorUser, citizen, daily, weekly, monthly }) {
+export const WEEKLY_LIMIT_INCREASE_COOLDOWN_DAYS = 7;
+export const WEEKLY_LIMIT_INCREASE_COOLDOWN_MS =
+  WEEKLY_LIMIT_INCREASE_COOLDOWN_DAYS * 24 * 60 * 60 * 1000;
+
+function formatCooldownTimestamp(isoString) {
+  return `${new Date(isoString).toISOString().replace('T', ' ').slice(0, 16)} UTC`;
+}
+
+export function getWeeklyLimitCooldown(citizen, referenceTime = new Date()) {
+  const rawLast = citizen?.last_weekly_limit_increase_at || null;
+  if (!rawLast) {
+    return {
+      cooldown_days: WEEKLY_LIMIT_INCREASE_COOLDOWN_DAYS,
+      last_weekly_limit_increase_at: null,
+      next_increase_allowed_at: null,
+      is_cooldown_active: false,
+      remaining_ms: 0,
+    };
+  }
+  const lastMs = new Date(rawLast).getTime();
+  if (!Number.isFinite(lastMs)) {
+    return {
+      cooldown_days: WEEKLY_LIMIT_INCREASE_COOLDOWN_DAYS,
+      last_weekly_limit_increase_at: null,
+      next_increase_allowed_at: null,
+      is_cooldown_active: false,
+      remaining_ms: 0,
+    };
+  }
+  const nowMs = referenceTime.getTime();
+  const nextAllowedMs = lastMs + WEEKLY_LIMIT_INCREASE_COOLDOWN_MS;
+  const remainingMs = Math.max(0, nextAllowedMs - nowMs);
+  return {
+    cooldown_days: WEEKLY_LIMIT_INCREASE_COOLDOWN_DAYS,
+    last_weekly_limit_increase_at: new Date(lastMs).toISOString(),
+    next_increase_allowed_at: new Date(nextAllowedMs).toISOString(),
+    is_cooldown_active: remainingMs > 0,
+    remaining_ms: remainingMs,
+  };
+}
+
+export function updateVoluntaryLimits(
+  store,
+  { actorUser, citizen, daily, weekly, monthly, referenceTime = new Date() }
+) {
   const policy = getActivePolicy(store);
+  const currentEffective = getEffectiveLimits(citizen, policy);
   const validateOne = (val, commonCap, name) => {
     if (val === null || val === undefined || val === '') return null;
     const num = Number(val);
@@ -151,9 +196,32 @@ export function updateVoluntaryLimits(store, { actorUser, citizen, daily, weekly
     m !== null ? m : policy.monthly_limit_units
   );
 
+  const nextWeeklyEffective = w !== null ? Math.min(w, policy.weekly_limit_units) : policy.weekly_limit_units;
+  const weeklyDelta = round2(nextWeeklyEffective - currentEffective.weekly_limit_units);
+  const isWeeklyIncrease = weeklyDelta > 0;
+  const isWeeklyDecrease = weeklyDelta < 0;
+
+  if (isWeeklyIncrease) {
+    const cooldown = getWeeklyLimitCooldown(citizen, referenceTime);
+    if (cooldown.is_cooldown_active) {
+      const err = new Error(
+        `Weekly limit increases have a 7-day cooldown. Your next increase will be permitted on ${formatCooldownTimestamp(
+          cooldown.next_increase_allowed_at
+        )}. You can still decrease your weekly limit immediately.`
+      );
+      err.status = 409;
+      err.cooldown = cooldown;
+      throw err;
+    }
+  }
+
   citizen.voluntary_daily_limit_units = d;
   citizen.voluntary_weekly_limit_units = w;
   citizen.voluntary_monthly_limit_units = m;
+
+  if (isWeeklyIncrease) {
+    citizen.last_weekly_limit_increase_at = referenceTime.toISOString();
+  }
 
   logAuditEvent(store, {
     action: 'citizen.voluntary_limits_updated',
@@ -161,7 +229,14 @@ export function updateVoluntaryLimits(store, { actorUser, citizen, daily, weekly
     targetId: citizen.civitrack_id,
     actorUser,
     summary: 'Citizen updated voluntary personal limit preferences',
-    details: { voluntary_daily: d, voluntary_weekly: w, voluntary_monthly: m, policy_version: policy.version },
+    details: {
+      voluntary_daily: d,
+      voluntary_weekly: w,
+      voluntary_monthly: m,
+      weekly_change: isWeeklyIncrease ? 'increase' : isWeeklyDecrease ? 'decrease' : 'unchanged',
+      last_weekly_limit_increase_at: citizen.last_weekly_limit_increase_at || null,
+      policy_version: policy.version,
+    },
   });
   return getEffectiveLimits(citizen, policy);
 }

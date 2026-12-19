@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   BadgeCheck,
@@ -164,6 +164,8 @@ export function CitizenSupportSection({ supportData, onOpenPrivacy }) {
     comment: '',
   });
   const [actionBusy, setActionBusy] = useState(false);
+  const [followUpSubmitting, setFollowUpSubmitting] = useState(false);
+  const followUpInFlightRef = useRef(false);
 
   const loadDirectory = useCallback(async () => {
     setDirLoading(true);
@@ -320,7 +322,9 @@ export function CitizenSupportSection({ supportData, onOpenPrivacy }) {
 
   const handleFollowUp = async (e) => {
     e.preventDefault();
-    if (!activeCred) return;
+    if (!activeCred || followUpInFlightRef.current || actionBusy) return;
+    followUpInFlightRef.current = true;
+    setFollowUpSubmitting(true);
     setActionBusy(true);
     setError('');
     setSuccess('');
@@ -336,6 +340,8 @@ export function CitizenSupportSection({ supportData, onOpenPrivacy }) {
     } catch (err) {
       setError(err.message);
     } finally {
+      followUpInFlightRef.current = false;
+      setFollowUpSubmitting(false);
       setActionBusy(false);
     }
   };
@@ -1133,8 +1139,13 @@ export function CitizenSupportSection({ supportData, onOpenPrivacy }) {
                           placeholder="Optional non-identifying note..."
                           className="flex-1 rounded-xl border border-sage-200 bg-white px-3 py-2 text-xs dark:border-charcoal-600 dark:bg-charcoal-900"
                         />
-                        <button type="submit" disabled={actionBusy} className="btn-primary px-4 py-2 text-xs">
-                          <Send className="h-3.5 w-3.5" /> Send
+                        <button
+                          type="submit"
+                          disabled={followUpSubmitting || actionBusy}
+                          aria-busy={followUpSubmitting}
+                          className="btn-primary px-4 py-2 text-xs disabled:cursor-not-allowed disabled:opacity-60"
+                        >
+                          <Send className="h-3.5 w-3.5" /> {followUpSubmitting ? 'Sending…' : 'Send'}
                         </button>
                       </div>
                     </form>

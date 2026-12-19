@@ -107,12 +107,34 @@ export default function CitizenPortal() {
     loadAll();
   }, [loadAll]);
 
+  const weeklyCooldown = dashboard?.weekly_limit_cooldown || null;
+  const currentWeeklyLimit = dashboard?.usage?.effective_limits?.weekly_limit_units ?? null;
+  const parsedWeeklyInput = limitForm.weekly === '' ? NaN : Number(limitForm.weekly);
+  const isWeeklyIncrease =
+    currentWeeklyLimit !== null &&
+    Number.isFinite(parsedWeeklyInput) &&
+    Math.round((parsedWeeklyInput - currentWeeklyLimit) * 100) / 100 > 0;
+  const isWeeklyDecrease =
+    currentWeeklyLimit !== null &&
+    Number.isFinite(parsedWeeklyInput) &&
+    Math.round((parsedWeeklyInput - currentWeeklyLimit) * 100) / 100 < 0;
+  const nextWeeklyIncreaseLabel = weeklyCooldown?.next_increase_allowed_at
+    ? new Date(weeklyCooldown.next_increase_allowed_at).toLocaleString()
+    : null;
+  const isWeeklyIncreaseBlocked = Boolean(weeklyCooldown?.is_cooldown_active && isWeeklyIncrease);
+
   const handleSaveLimits = async (e) => {
     e.preventDefault();
     setError('');
     setSuccess('');
+    if (isWeeklyIncreaseBlocked) {
+      setError(
+        `Weekly limit increases have a 7-day cooldown. Your next increase will be permitted on ${nextWeeklyIncreaseLabel}. You can still decrease your weekly limit immediately.`
+      );
+      return;
+    }
     try {
-      await apiRequest('/api/citizen/limits', {
+      const res = await apiRequest('/api/citizen/limits', {
         method: 'PUT',
         body: JSON.stringify({
           voluntary_daily_limit_units: Number(limitForm.daily),
@@ -120,9 +142,21 @@ export default function CitizenPortal() {
           voluntary_monthly_limit_units: Number(limitForm.monthly),
         }),
       });
-      setSuccess('Voluntary personal limits updated.');
+      if (isWeeklyIncrease && res?.weekly_limit_cooldown?.next_increase_allowed_at) {
+        const allowedAt = new Date(res.weekly_limit_cooldown.next_increase_allowed_at).toLocaleString();
+        setSuccess(`Voluntary weekly limit increased. Your next increase will be permitted on ${allowedAt}.`);
+      } else if (isWeeklyDecrease) {
+        setSuccess('Voluntary weekly limit decreased immediately. No cooldown was applied or reset.');
+      } else {
+        setSuccess('Voluntary personal limits updated.');
+      }
       loadAll();
     } catch (err) {
+      if (err.data?.weekly_limit_cooldown) {
+        setDashboard((prev) =>
+          prev ? { ...prev, weekly_limit_cooldown: err.data.weekly_limit_cooldown } : prev
+        );
+      }
       setError(err.message);
     }
   };
@@ -544,8 +578,25 @@ export default function CitizenPortal() {
                   {dashboard.common_policy.daily_limit_units} /{' '}
                   {dashboard.common_policy.weekly_limit_units} /{' '}
                   {dashboard.common_policy.monthly_limit_units} units). Higher limits are rejected
-                  by the backend.
+                  by the backend. Decreasing your weekly limit applies immediately with no cooldown;
+                  increasing your weekly limit requires a 7-day cooldown from your last successful
+                  increase.
                 </p>
+                {weeklyCooldown?.is_cooldown_active && (
+                  <div
+                    role="status"
+                    className={`rounded-xl border px-3.5 py-2.5 text-xs leading-relaxed ${
+                      isWeeklyIncreaseBlocked
+                        ? 'border-amber-400/70 bg-amber-50 text-amber-950 dark:border-amber-700/70 dark:bg-amber-950/35 dark:text-amber-100'
+                        : 'border-sage-200 bg-sage-50 text-forest-900 dark:border-charcoal-600 dark:bg-charcoal-900 dark:text-sage-200'
+                    }`}
+                  >
+                    <strong>Weekly increase cooldown active.</strong> Your next weekly limit increase
+                    will be permitted on <strong>{nextWeeklyIncreaseLabel}</strong>. You can still
+                    decrease your weekly limit immediately without resetting or extending this
+                    cooldown.
+                  </div>
+                )}
                 <div className="grid gap-4 sm:grid-cols-3">
                   <div>
                     <label className="mb-1 block text-xs font-semibold">Daily (units)</label>
@@ -584,7 +635,11 @@ export default function CitizenPortal() {
                     />
                   </div>
                 </div>
-                <button type="submit" className="btn-primary py-2.5 text-xs">
+                <button
+                  type="submit"
+                  disabled={isWeeklyIncreaseBlocked}
+                  className="btn-primary py-2.5 text-xs disabled:cursor-not-allowed disabled:opacity-60"
+                >
                   Save Voluntary Limits
                 </button>
               </form>
