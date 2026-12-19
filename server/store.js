@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import bcrypt from 'bcryptjs';
+import { DEMO_TRACKING_CREDENTIALS, hashTrackingPasscode } from './referrals.js';
 
 export const DEMO_POLICY_LABEL = 'Demo Policy Settings (Illustrative Only)';
 export const DEMO_POLICY_DISCLAIMER =
@@ -75,41 +76,111 @@ const FICTIONAL_CITIZEN_NAMES = [
 ];
 
 const SUPPORT_RESOURCES_SEED = [
-  [
-    'Bengaluru Wellness Helpline (Illustrative Demo)',
-    'helpline',
-    'Bengaluru Urban',
-    'Confidential, non-judgmental conversation and guidance available 24/7.',
-    'Demo Toll-Free: 1800-000-0101 (fictional)',
-  ],
-  [
-    'Indiranagar Mindful Habits Clinic (Demo)',
-    'counselling',
-    'Bengaluru Urban',
-    'Optional short-session wellness counselling for residents exploring healthier routines.',
-    'demo.clinic.indiranagar@civitrack.local',
-  ],
-  [
-    'Peer Support Circle — Koramangala (Demo)',
-    'peer_support',
-    'Bengaluru Urban',
-    'Friendly, confidential weekly community check-in groups.',
-    'Every Saturday, 10:00 AM (fictional demo venue)',
-  ],
-  [
-    'Mysuru Community Care Desk (Demo)',
-    'counselling',
-    'Mysuru',
-    'Free voluntary wellness information and referral navigation.',
-    'Demo Helpline: 1800-000-0202 (fictional)',
-  ],
-  [
-    'Digital Self-Limit & Reflection Guide (Demo)',
-    'self_help',
-    'All Karnataka',
-    'Simple tips for setting voluntary purchase caps and tracking monthly habits.',
-    'Available inside the Citizen Portal',
-  ],
+  {
+    title: 'Bengaluru Wellness Helpline (Illustrative Demo)',
+    category: 'helpline',
+    district: 'Bengaluru Urban',
+    zone: 'Citywide',
+    service_mode: 'phone',
+    description: 'Confidential, non-judgmental conversation and guidance available 24/7.',
+    contact_info: 'Demo Toll-Free: 1800-000-0101 (fictional)',
+    availability_hours: '24/7',
+    languages: ['English', 'Kannada', 'Hindi'],
+    cost_type: 'free',
+    eligibility_note: 'Open to all adults; voluntary and confidential.',
+    is_active: true,
+    verification_status: 'verified',
+  },
+  {
+    title: 'Indiranagar Mindful Habits Clinic (Demo)',
+    category: 'counselling',
+    district: 'Bengaluru Urban',
+    zone: 'Indiranagar',
+    service_mode: 'hybrid',
+    description: 'Optional short-session wellness counselling for residents exploring healthier routines.',
+    contact_info: 'demo.clinic.indiranagar@civitrack.local (fictional)',
+    availability_hours: 'Mon–Sat, 10:00 AM – 7:00 PM',
+    languages: ['English', 'Kannada'],
+    cost_type: 'free_and_paid',
+    eligibility_note: 'Voluntary booking; no purchase records required.',
+    is_active: true,
+    verification_status: 'verified',
+  },
+  {
+    title: 'Peer Support Circle — Koramangala (Demo)',
+    category: 'peer_support',
+    district: 'Bengaluru Urban',
+    zone: 'Koramangala',
+    service_mode: 'in_person',
+    description: 'Friendly, confidential weekly community check-in groups led by trained peers.',
+    contact_info: 'Every Saturday, 10:00 AM (fictional demo venue)',
+    availability_hours: 'Saturdays, 10:00 AM – 12:00 PM',
+    languages: ['English', 'Kannada', 'Tamil'],
+    cost_type: 'free',
+    eligibility_note: 'Drop-in friendly; first names or aliases only.',
+    is_active: true,
+    verification_status: 'verified',
+  },
+  {
+    title: 'Mysuru Community Care Desk (Demo)',
+    category: 'counselling',
+    district: 'Mysuru',
+    zone: 'Devaraja Mohalla',
+    service_mode: 'phone',
+    description: 'Free voluntary wellness information and referral navigation for Mysuru residents.',
+    contact_info: 'Demo Helpline: 1800-000-0202 (fictional)',
+    availability_hours: 'Mon–Sat, 9:00 AM – 6:00 PM',
+    languages: ['Kannada', 'English'],
+    cost_type: 'free',
+    eligibility_note: 'Open to adults and family members seeking info.',
+    is_active: true,
+    verification_status: 'verified',
+  },
+  {
+    title: 'Digital Self-Limit & Reflection Guide (Demo)',
+    category: 'self_help',
+    district: 'All Karnataka',
+    zone: 'Online',
+    service_mode: 'online',
+    description: 'Simple self-guided tips for setting voluntary purchase caps and tracking monthly habits.',
+    contact_info: 'Available inside the Citizen Portal (fictional demo guide)',
+    availability_hours: 'Always available',
+    languages: ['English', 'Kannada', 'Hindi'],
+    cost_type: 'free',
+    eligibility_note: 'Self-paced; completely private.',
+    is_active: true,
+    verification_status: 'verified',
+  },
+  {
+    title: 'Whitefield De-Addiction Outreach Unit (Pending Demo Verification)',
+    category: 'de_addiction',
+    district: 'Bengaluru Urban',
+    zone: 'Whitefield',
+    service_mode: 'in_person',
+    description: 'Newly submitted community support clinic awaiting healthcare directory verification.',
+    contact_info: 'demo.outreach.wf@civitrack.local (fictional)',
+    availability_hours: 'Mon–Fri, 10:00 AM – 5:00 PM',
+    languages: ['English', 'Kannada'],
+    cost_type: 'low_cost',
+    eligibility_note: 'Pending review by authorised healthcare team.',
+    is_active: true,
+    verification_status: 'unverified',
+  },
+  {
+    title: 'Legacy Hubballi Pilot Helpline (Inactive Demo)',
+    category: 'helpline',
+    district: 'Dharwad',
+    zone: 'Vidyanagar',
+    service_mode: 'phone',
+    description: 'Deactivated pilot line retained only for historical directory audit visibility.',
+    contact_info: 'Demo Line Archived: 1800-000-0999 (fictional)',
+    availability_hours: 'Discontinued',
+    languages: ['Kannada'],
+    cost_type: 'free',
+    eligibility_note: 'Inactive — does not accept new referrals.',
+    is_active: false,
+    verification_status: 'verified',
+  },
 ];
 
 const MASKED_ID_RE = /^XXXX-XXXX-\d{4}$/;
@@ -228,6 +299,9 @@ export function createStore() {
     notifications: [],
     supportResources: [],
     supportReferrals: [],
+    confidentialReferralContacts: [],
+    referralUpdates: [],
+    referralFeedback: [],
     demandForecasts: [],
     auditLogs: [],
     mlState: {
@@ -248,6 +322,9 @@ export function createStore() {
       notification: 1,
       supportResource: 1,
       supportReferral: 1,
+      confidentialReferralContact: 1,
+      referralUpdate: 1,
+      referralFeedback: 1,
       demandForecast: 1,
       auditLog: 1,
     },
@@ -507,6 +584,8 @@ function seedStore(store, daysOfHistory = 180) {
     const baseBuyers = weekend ? 5 : 3;
     const chosen = randSample(rng, store.citizenProfiles, Math.min(store.citizenProfiles.length, baseBuyers + randInt(rng, 0, 2)));
     for (const c of chosen) {
+      // Keep primary demo citizen's last 30 days deterministic for clear allowance math
+      if (c.id === primaryProfile.id && dayOffset <= 30) continue;
       let shop = zoneToShop.get(c.zone) || store.shops[0];
       if (c.district === 'Bengaluru Urban' && rng() < 0.25) {
         shop = randChoice(rng, store.shops.slice(0, 6));
@@ -520,15 +599,27 @@ function seedStore(store, daysOfHistory = 180) {
     }
   }
 
-  for (const [daysAgo, prodIdx, qty, hour] of [
-    [24, 0, 1, 19],
-    [16, 3, 1, 20],
-    [9, 2, 2, 18],
-    [4, 8, 1, 21],
+  // Deterministic 30-day history for primary demo citizen (14 entries + 2 Scenario A entries = 16 transactions):
+  // - Last 24h: 1.0 u used => 2.5 u remaining (of 3.5 u voluntary daily cap)
+  // - Last 7d: 4.9 u used (1.0 + 1.0 + 2.0 + 0.9) => 7.1 u remaining (of 12.0 u voluntary weekly cap)
+  // - Last 30d: 17.7 u used (4.9 + 12.8) => 27.3 u remaining (of 45.0 u common monthly cap)
+  addTxn(primaryProfile, store.shops[0], new Date(now.getTime() - 4 * 3600 * 1000), [[store.products[0], 1]]);
+  for (const [hoursAgo, prodIdx, qty, shopIdx] of [
+    [4 * 24 + 2, 8, 1, 0],   // 0.9 u (within 7d)
+    [8 * 24 + 6, 9, 1, 1],   // 0.8 u (outside 7d, inside 30d)
+    [10 * 24 + 4, 0, 1, 0],  // 1.0 u
+    [12 * 24 + 5, 8, 1, 3],  // 0.9 u
+    [14 * 24 + 3, 2, 1, 0],  // 1.0 u
+    [16 * 24 + 4, 3, 1, 0],  // 1.5 u
+    [18 * 24 + 5, 9, 1, 1],  // 0.8 u
+    [20 * 24 + 3, 0, 1, 0],  // 1.0 u
+    [22 * 24 + 6, 4, 1, 3],  // 1.4 u
+    [24 * 24 + 4, 0, 1, 0],  // 1.0 u
+    [25 * 24 + 5, 8, 1, 1],  // 0.9 u
+    [27 * 24 + 3, 3, 1, 0],  // 1.5 u
+    [29 * 24 + 2, 2, 1, 0],  // 1.0 u
   ]) {
-    const d = new Date(now.getTime() - daysAgo * 86400 * 1000);
-    const ts = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), hour, 15, 0));
-    addTxn(primaryProfile, store.shops[0], ts, [[store.products[prodIdx], qty]]);
+    addTxn(primaryProfile, store.shops[shopIdx], new Date(now.getTime() - hoursAgo * 3600 * 1000), [[store.products[prodIdx], qty]]);
   }
 
   // Scenario A: Proxy geo-jump (Indiranagar -> Whitefield in 22 min)
@@ -648,41 +739,8 @@ function seedStore(store, daysOfHistory = 180) {
     }
   );
 
-  // 8. Support resources & anonymised referrals
-  for (const [title, category, district, description, contact_info] of SUPPORT_RESOURCES_SEED) {
-    store.supportResources.push({
-      id: store.seq.supportResource++,
-      title,
-      category,
-      district,
-      description,
-      contact_info,
-      is_active: true,
-      is_simulated: true,
-    });
-  }
-
-  const referralAreas = [
-    ['Bengaluru Urban', 'Indiranagar', '25-34'],
-    ['Bengaluru Urban', 'Koramangala', '25-34'],
-    ['Bengaluru Urban', 'Whitefield', '35-44'],
-    ['Bengaluru Urban', 'Jayanagar', '35-44'],
-  ];
-  for (let rIdx = 1; rIdx <= 12; rIdx += 1) {
-    const [district, zone, age_band] = referralAreas[rIdx % referralAreas.length];
-    const daysBack = randInt(rng, 1, 25);
-    store.supportReferrals.push({
-      id: store.seq.supportReferral++,
-      referral_code: `REF-ANON-${String(rIdx).padStart(4, '0')}`,
-      district,
-      zone,
-      age_band,
-      resource_id: store.supportResources[rIdx % store.supportResources.length].id,
-      status: rIdx % 3 === 0 ? 'acknowledged' : 'requested',
-      opted_in_at: new Date(now.getTime() - daysBack * 86400 * 1000).toISOString(),
-      is_simulated: true,
-    });
-  }
+  // 8. Support directory & decoupled referrals (reusable deterministic seeder)
+  seedSupportDirectoryAndReferrals(store, now);
 
   // 9. Initial audit log
   logAuditEvent(store, {
@@ -696,8 +754,390 @@ function seedStore(store, daysOfHistory = 180) {
       products: store.products.length,
       citizens: store.citizenProfiles.length,
       transactions: store.transactions.length,
+      support_resources: store.supportResources.length,
+      support_referrals: store.supportReferrals.length,
       policy_version: policy.version,
       is_simulated: true,
     },
   });
+}
+
+export function seedSupportDirectoryAndReferrals(store, referenceNow = new Date()) {
+  const rng = createSeededRng(2026);
+  const healthcareUser = store.users.find((u) => u.role === 'healthcare') || null;
+  const nowIso = referenceNow.toISOString();
+
+  // Clear only directory & referral collections (never touches users/transactions/policy/ML)
+  store.supportResources = [];
+  store.supportReferrals = [];
+  store.confidentialReferralContacts = [];
+  store.referralUpdates = [];
+  store.referralFeedback = [];
+  store.seq.supportResource = 1;
+  store.seq.supportReferral = 1;
+  store.seq.confidentialReferralContact = 1;
+  store.seq.referralUpdate = 1;
+  store.seq.referralFeedback = 1;
+
+  for (const r of SUPPORT_RESOURCES_SEED) {
+    store.supportResources.push({
+      id: store.seq.supportResource++,
+      title: r.title,
+      category: r.category,
+      district: r.district,
+      zone: r.zone,
+      service_mode: r.service_mode,
+      description: r.description,
+      contact_info: r.contact_info,
+      availability_hours: r.availability_hours,
+      languages: [...r.languages],
+      cost_type: r.cost_type,
+      eligibility_note: r.eligibility_note,
+      is_active: r.is_active,
+      verification_status: r.verification_status,
+      verified_by_user_id: r.verification_status === 'verified' ? healthcareUser?.id || null : null,
+      verified_at: r.verification_status === 'verified' ? nowIso : null,
+      created_by_user_id: healthcareUser?.id || null,
+      updated_by_user_id: healthcareUser?.id || null,
+      created_at: nowIso,
+      updated_at: nowIso,
+      data_origin: 'seeded_demo',
+      is_simulated: true,
+    });
+  }
+
+  const pushUpdate = (referralId, { actorType, eventType, fromStatus = null, toStatus = null, message = '', createdAt }) => {
+    store.referralUpdates.push({
+      id: store.seq.referralUpdate++,
+      referral_id: referralId,
+      actor_type: actorType,
+      event_type: eventType,
+      from_status: fromStatus,
+      to_status: toStatus,
+      message,
+      created_at: createdAt,
+    });
+  };
+
+  const pushReferral = ({
+    code,
+    passcode,
+    mode,
+    resourceIdx,
+    district,
+    zone = null,
+    ageBand = null,
+    topic = 'general_wellness_info',
+    preferredMode = 'phone',
+    preferredTimeWindow = 'evening',
+    requestSummary = '',
+    status = 'requested',
+    daysAgo = 5,
+    contact = null,
+    feedback = null,
+    coordinatorNote = null,
+  }) => {
+    const resource = store.supportResources[resourceIdx] || store.supportResources[0];
+    const { salt, hash } = hashTrackingPasscode(passcode);
+    const createdAtMs = referenceNow.getTime() - daysAgo * 86400 * 1000;
+    const createdAt = new Date(createdAtMs).toISOString();
+    const ackAt = ['acknowledged', 'in_progress', 'support_offered', 'confirmed_received', 'needs_more_help', 'closed'].includes(status)
+      ? new Date(createdAtMs + 4 * 3600 * 1000).toISOString()
+      : null;
+    const offeredAt = ['support_offered', 'confirmed_received', 'needs_more_help', 'closed'].includes(status)
+      ? new Date(createdAtMs + 24 * 3600 * 1000).toISOString()
+      : null;
+    const confirmedAt = ['confirmed_received', 'closed'].includes(status)
+      ? new Date(createdAtMs + 36 * 3600 * 1000).toISOString()
+      : null;
+    const closedAt = status === 'closed' ? new Date(createdAtMs + 48 * 3600 * 1000).toISOString() : null;
+
+    const confirmationStatus =
+      status === 'confirmed_received' || status === 'closed'
+        ? 'received'
+        : status === 'needs_more_help'
+          ? 'needs_more_help'
+          : 'pending';
+
+    const ref = {
+      id: store.seq.supportReferral++,
+      referral_code: code,
+      referral_mode: mode,
+      tracking_token_salt: salt,
+      tracking_token_hash: hash,
+      resource_id: resource.id,
+      district,
+      zone,
+      age_band: ageBand,
+      support_category: resource.category,
+      support_topic: topic,
+      preferred_mode: preferredMode,
+      preferred_time_window: preferredTimeWindow,
+      request_summary: requestSummary,
+      status,
+      citizen_confirmation_status: confirmationStatus,
+      has_confidential_contact: Boolean(contact),
+      contact_retained: Boolean(contact),
+      assigned_healthcare_user_id: ackAt ? healthcareUser?.id || null : null,
+      follow_up_count: status === 'needs_more_help' ? 1 : 0,
+      feedback_submitted: Boolean(feedback),
+      opted_in_at: createdAt,
+      acknowledged_at: ackAt,
+      support_offered_at: offeredAt,
+      confirmed_at: confirmedAt,
+      closed_at: closedAt,
+      updated_at: closedAt || confirmedAt || offeredAt || ackAt || createdAt,
+      data_origin: 'seeded_demo',
+      is_simulated: true,
+    };
+    store.supportReferrals.push(ref);
+
+    if (contact) {
+      store.confidentialReferralContacts.push({
+        id: store.seq.confidentialReferralContact++,
+        referral_id: ref.id,
+        preferred_name: contact.preferred_name,
+        contact_method: contact.contact_method,
+        contact_value: contact.contact_value,
+        best_time_to_reach: contact.best_time_to_reach,
+        consent_to_contact: true,
+        consent_recorded_at: createdAt,
+        created_at: createdAt,
+      });
+    }
+
+    pushUpdate(ref.id, {
+      actorType: 'citizen',
+      eventType: 'created',
+      fromStatus: null,
+      toStatus: 'requested',
+      message: mode === 'anonymous'
+        ? 'Anonymous support request created (zero identifying fields stored).'
+        : 'Confidential support request created with explicit callback consent.',
+      createdAt,
+    });
+
+    if (ackAt) {
+      pushUpdate(ref.id, {
+        actorType: 'healthcare',
+        eventType: 'status_change',
+        fromStatus: 'requested',
+        toStatus: 'acknowledged',
+        message: 'Public health coordinator acknowledged your request.',
+        createdAt: ackAt,
+      });
+    }
+    if (coordinatorNote && ackAt) {
+      pushUpdate(ref.id, {
+        actorType: 'healthcare',
+        eventType: 'response',
+        message: coordinatorNote,
+        createdAt: new Date(createdAtMs + 10 * 3600 * 1000).toISOString(),
+      });
+    }
+    if (['in_progress', 'support_offered', 'confirmed_received', 'needs_more_help', 'closed'].includes(status)) {
+      pushUpdate(ref.id, {
+        actorType: 'healthcare',
+        eventType: 'status_change',
+        fromStatus: 'acknowledged',
+        toStatus: 'in_progress',
+        message: 'Support resources and guidance are being coordinated for this request.',
+        createdAt: new Date(createdAtMs + 12 * 3600 * 1000).toISOString(),
+      });
+    }
+    if (offeredAt) {
+      pushUpdate(ref.id, {
+        actorType: 'healthcare',
+        eventType: 'status_change',
+        fromStatus: 'in_progress',
+        toStatus: 'support_offered',
+        message: 'Guidance details shared on this private timeline. Please confirm whether support was received.',
+        createdAt: offeredAt,
+      });
+    }
+    if (status === 'needs_more_help') {
+      pushUpdate(ref.id, {
+        actorType: 'citizen',
+        eventType: 'confirmation',
+        fromStatus: 'support_offered',
+        toStatus: 'needs_more_help',
+        message: 'Requested additional follow-up information (fictional seeded note).',
+        createdAt: new Date(createdAtMs + 30 * 3600 * 1000).toISOString(),
+      });
+    }
+    if (confirmedAt) {
+      pushUpdate(ref.id, {
+        actorType: 'citizen',
+        eventType: 'confirmation',
+        fromStatus: 'support_offered',
+        toStatus: 'confirmed_received',
+        message: 'Citizen confirmed support was received.',
+        createdAt: confirmedAt,
+      });
+    }
+    if (closedAt) {
+      pushUpdate(ref.id, {
+        actorType: 'healthcare',
+        eventType: 'status_change',
+        fromStatus: 'confirmed_received',
+        toStatus: 'closed',
+        message: 'Request closed after confirmation. You may reopen by submitting a new voluntary request anytime.',
+        createdAt: closedAt,
+      });
+    }
+
+    if (feedback) {
+      store.referralFeedback.push({
+        id: store.seq.referralFeedback++,
+        referral_id: ref.id,
+        resource_id: resource.id,
+        referral_mode: mode,
+        rating: feedback.rating,
+        helpful: feedback.helpful,
+        would_recommend: feedback.would_recommend,
+        comment: feedback.comment || '',
+        submitted_at: closedAt || confirmedAt || nowIso,
+        data_origin: 'seeded_demo',
+        is_simulated: true,
+      });
+      pushUpdate(ref.id, {
+        actorType: 'citizen',
+        eventType: 'feedback',
+        message: 'Optional feedback submitted.',
+        createdAt: closedAt || confirmedAt || nowIso,
+      });
+    }
+
+    return ref;
+  };
+
+  // 2 well-known fictional demo tracking credentials for instant walkthrough
+  const demoAnon = DEMO_TRACKING_CREDENTIALS[0];
+  pushReferral({
+    code: demoAnon.referral_code,
+    passcode: demoAnon.access_passcode,
+    mode: 'anonymous',
+    resourceIdx: 0, // Bengaluru Wellness Helpline (verified)
+    district: 'Bengaluru Urban',
+    zone: null,
+    ageBand: 'prefer_not_to_say',
+    topic: 'moderation_tips',
+    preferredMode: 'phone',
+    preferredTimeWindow: 'evening',
+    requestSummary: 'Looking for practical moderation tips (fictional demo request).',
+    status: 'support_offered',
+    daysAgo: 4,
+    coordinatorNote:
+      'You can reach the fictional demo helpline (1800-000-0101) any evening for a brief confidential chat. Please confirm below once you receive support.',
+  });
+
+  const demoConf = DEMO_TRACKING_CREDENTIALS[1];
+  pushReferral({
+    code: demoConf.referral_code,
+    passcode: demoConf.access_passcode,
+    mode: 'confidential',
+    resourceIdx: 1, // Indiranagar Mindful Habits Clinic (verified)
+    district: 'Bengaluru Urban',
+    zone: 'Indiranagar',
+    ageBand: '25-34',
+    topic: 'counselling_inquiry',
+    preferredMode: 'online',
+    preferredTimeWindow: 'evening',
+    requestSummary: 'Interested in a short optional check-in session (fictional demo request).',
+    status: 'in_progress',
+    daysAgo: 3,
+    coordinatorNote: 'We have noted your preferred evening slot and will confirm timing shortly.',
+    contact: {
+      preferred_name: 'Demo Resident B (Fictional)',
+      contact_method: 'phone',
+      contact_value: '+91-90000-00102 (fictional)',
+      best_time_to_reach: 'Weekdays 6–8 PM',
+    },
+  });
+
+  // Additional seeded fictional referrals across statuses & cohorts:
+  // Ensures several buckets >= 5 (visible in aggregates) and smaller ones < 5 (suppressed)
+  const seededConfigs = [
+    // Bengaluru Urban / helpline (resource 0) - 6 total including demoAnon => visible >= 5
+    { mode: 'anonymous', rIdx: 0, dist: 'Bengaluru Urban', zone: 'Indiranagar', age: '25-34', topic: 'general_wellness_info', status: 'closed', fb: { rating: 5, helpful: true, would_recommend: true, comment: 'Clear and respectful demo guidance.' } },
+    { mode: 'anonymous', rIdx: 0, dist: 'Bengaluru Urban', zone: 'Indiranagar', age: '25-34', topic: 'moderation_tips', status: 'closed', fb: { rating: 4, helpful: true, would_recommend: true, comment: 'Practical steps for weekend pacing.' } },
+    { mode: 'anonymous', rIdx: 0, dist: 'Bengaluru Urban', zone: 'Indiranagar', age: '25-34', topic: 'urgent_helpline_guidance', status: 'confirmed_received', fb: { rating: 5, helpful: true, would_recommend: true, comment: 'Quick fictional acknowledgement.' } },
+    { mode: 'confidential', rIdx: 0, dist: 'Bengaluru Urban', zone: 'Indiranagar', age: '25-34', topic: 'general_wellness_info', status: 'closed', fb: { rating: 4, helpful: true, would_recommend: false, comment: 'Helpful overall.' } },
+    { mode: 'anonymous', rIdx: 0, dist: 'Bengaluru Urban', zone: 'Indiranagar', age: '25-34', topic: 'self_limit_coaching', status: 'closed', fb: { rating: 5, helpful: true, would_recommend: true, comment: 'Supportive and non-judgmental.' } },
+    // Bengaluru Urban / counselling (resource 1) - 6 total including demoConf => visible >= 5
+    { mode: 'confidential', rIdx: 1, dist: 'Bengaluru Urban', zone: 'Koramangala', age: '25-34', topic: 'counselling_inquiry', status: 'requested' },
+    { mode: 'anonymous', rIdx: 1, dist: 'Bengaluru Urban', zone: 'Koramangala', age: '25-34', topic: 'counselling_inquiry', status: 'acknowledged' },
+    { mode: 'confidential', rIdx: 1, dist: 'Bengaluru Urban', zone: 'Koramangala', age: '25-34', topic: 'moderation_tips', status: 'needs_more_help' },
+    { mode: 'anonymous', rIdx: 1, dist: 'Bengaluru Urban', zone: 'Koramangala', age: '25-34', topic: 'counselling_inquiry', status: 'closed', fb: { rating: 4, helpful: true, would_recommend: true } },
+    { mode: 'anonymous', rIdx: 1, dist: 'Bengaluru Urban', zone: 'Koramangala', age: '25-34', topic: 'general_wellness_info', status: 'closed', fb: { rating: 5, helpful: true, would_recommend: true } },
+    // Bengaluru Urban / peer_support (resource 2) - 5 total => visible >= 5
+    { mode: 'anonymous', rIdx: 2, dist: 'Bengaluru Urban', zone: null, age: null, topic: 'peer_group_info', status: 'requested' },
+    { mode: 'anonymous', rIdx: 2, dist: 'Bengaluru Urban', zone: null, age: '35-44', topic: 'peer_group_info', status: 'acknowledged' },
+    { mode: 'anonymous', rIdx: 2, dist: 'Bengaluru Urban', zone: 'Whitefield', age: '35-44', topic: 'peer_group_info', status: 'in_progress' },
+    { mode: 'confidential', rIdx: 2, dist: 'Bengaluru Urban', zone: 'Whitefield', age: '35-44', topic: 'peer_group_info', status: 'support_offered' },
+    { mode: 'anonymous', rIdx: 2, dist: 'Bengaluru Urban', zone: 'Whitefield', age: '35-44', topic: 'peer_group_info', status: 'closed', fb: { rating: 4, helpful: true, would_recommend: true } },
+    // Smaller groups (< 5) to demonstrate privacy suppression
+    { mode: 'anonymous', rIdx: 3, dist: 'Mysuru', zone: 'Devaraja Mohalla', age: '25-34', topic: 'counselling_inquiry', status: 'requested' },
+    { mode: 'confidential', rIdx: 3, dist: 'Mysuru', zone: 'Devaraja Mohalla', age: '35-44', topic: 'general_wellness_info', status: 'acknowledged' },
+    { mode: 'anonymous', rIdx: 4, dist: 'Bengaluru Urban', zone: 'Jayanagar', age: '45-54', topic: 'self_limit_coaching', status: 'confirmed_received', fb: { rating: 5, helpful: true, would_recommend: true } },
+    { mode: 'anonymous', rIdx: 4, dist: 'Dakshina Kannada', zone: null, age: 'prefer_not_to_say', topic: 'self_limit_coaching', status: 'closed', fb: { rating: 4, helpful: false, would_recommend: false } },
+  ];
+
+  for (let i = 0; i < seededConfigs.length; i += 1) {
+    const c = seededConfigs[i];
+    const code = `${c.mode === 'confidential' ? 'REF-CONF' : 'REF-ANON'}-SD${String(i + 10).padStart(4, '0')}`;
+    const contact =
+      c.mode === 'confidential'
+        ? {
+            preferred_name: `Demo Sample Resident ${i + 10} (Fictional)`,
+            contact_method: i % 2 === 0 ? 'phone' : 'email',
+            contact_value:
+              i % 2 === 0
+                ? `+91-90000-${String(10000 + i).slice(-5)} (fictional)`
+                : `demo.ref${i + 10}@civitrack.local (fictional)`,
+            best_time_to_reach: 'Afternoons (fictional)',
+          }
+        : null;
+    pushReferral({
+      code,
+      passcode: `SEED-ONLY-${String(1000 + i).slice(-4)}-9999`,
+      mode: c.mode,
+      resourceIdx: c.rIdx,
+      district: c.dist,
+      zone: c.zone,
+      ageBand: c.age,
+      topic: c.topic,
+      preferredMode: c.mode === 'confidential' ? 'phone' : 'self_guided',
+      preferredTimeWindow: randChoice(rng, ['morning', 'afternoon', 'evening', 'anytime']),
+      requestSummary: '',
+      status: c.status,
+      daysAgo: randInt(rng, 2, 24),
+      contact,
+      feedback: c.fb || null,
+    });
+  }
+}
+
+export function resetSupportDemoData(store, actorUser = null) {
+  seedSupportDirectoryAndReferrals(store, new Date());
+  logAuditEvent(store, {
+    action: 'support_demo.reset',
+    targetType: 'support_system',
+    targetId: 'directory_and_referrals',
+    actorUser,
+    summary: 'Reset simulated Support Directory and referral demo collections to initial seed state',
+    details: {
+      support_resources: store.supportResources.length,
+      support_referrals: store.supportReferrals.length,
+      confidential_contacts: store.confidentialReferralContacts.length,
+      feedback_records: store.referralFeedback.length,
+    },
+  });
+  return {
+    support_resources: store.supportResources.length,
+    support_referrals: store.supportReferrals.length,
+    confidential_contacts: store.confidentialReferralContacts.length,
+    feedback_records: store.referralFeedback.length,
+    reset_at: new Date().toISOString(),
+  };
 }

@@ -65,8 +65,8 @@ export default function ShopkeeperPortal() {
       ]);
       const items = invRes.items || [];
       setInventory(items);
-      if (items.length && !selectedProductId) {
-        setSelectedProductId(String(items[0].product_id));
+      if (items.length) {
+        setSelectedProductId((prev) => prev || String(items[0].product_id));
       }
       const drafts = {};
       items.forEach((i) => {
@@ -80,7 +80,7 @@ export default function ShopkeeperPortal() {
     } finally {
       setLoading(false);
     }
-  }, [selectedProductId]);
+  }, []);
 
   useEffect(() => {
     loadAll();

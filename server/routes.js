@@ -9,6 +9,7 @@ import {
   DEMO_POLICY_LABEL,
   config,
   logAuditEvent,
+  resetSupportDemoData,
 } from './store.js';
 import {
   calculateUsage,
@@ -21,6 +22,32 @@ import {
   updateVoluntaryLimits,
 } from './policy.js';
 import { evaluatePurchaseRisk, trainAndGenerateForecasts } from './ml.js';
+import {
+  ACTIVE_REFERRAL_STATUSES,
+  AGE_BANDS,
+  COST_TYPES,
+  DEMO_TRACKING_CREDENTIALS,
+  FOLLOW_UP_TOPICS,
+  HEALTHCARE_ALLOWED_TRANSITIONS,
+  PREFERRED_MODES,
+  PREFERRED_TIME_WINDOWS,
+  SERVICE_MODES,
+  SUPPORT_CATEGORIES,
+  SUPPORT_TOPICS,
+  assertNoObviousPII,
+  buildSuppressedFeedbackSummary,
+  buildSuppressedReferralSummary,
+  createRateLimiter,
+  generateAccessPasscode,
+  generateReferralCode,
+  hashTrackingPasscode,
+  maskContactSummary,
+  normalizePasscode,
+  normalizeReferralCode,
+  serializeResourceForRole,
+  validateConfidentialContact,
+  verifyTrackingPasscode,
+} from './referrals.js';
 
 function createAccessToken(userId, role) {
   return jwt.sign(
@@ -104,10 +131,29 @@ export function createApiRouter(store) {
     });
   });
 
+  const getClientIp = (req) => req.ip || req.socket?.remoteAddress || 'unknown';
+  const loginLimiter = createRateLimiter({ maxAttempts: 12, windowMs: 5 * 60 * 1000 });
+  const loginIpLimiter = createRateLimiter({ maxAttempts: 30, windowMs: 5 * 60 * 1000 });
+  const referralCreateLimiter = createRateLimiter({ maxAttempts: 15, windowMs: 10 * 60 * 1000 });
+  const referralCreateIpLimiter = createRateLimiter({ maxAttempts: 40, windowMs: 10 * 60 * 1000 });
+  const referralTrackLimiter = createRateLimiter({ maxAttempts: 15, windowMs: 5 * 60 * 1000 });
+  const referralTrackIpLimiter = createRateLimiter({ maxAttempts: 40, windowMs: 5 * 60 * 1000 });
+
   // --- Auth ---
   router.post('/auth/login', (req, res) => {
     const email = String(req.body?.email || '').trim().toLowerCase();
     const password = String(req.body?.password || '');
+    const ip = getClientIp(req);
+    const acctLimit = loginLimiter(`${ip}||${email || 'empty'}`);
+    const ipLimit = loginIpLimiter(ip);
+    if (!acctLimit.allowed || !ipLimit.allowed) {
+      const retryAfterSec = Math.max(acctLimit.retryAfterSec, ipLimit.retryAfterSec);
+      res.set('Retry-After', String(retryAfterSec));
+      return res.status(429).json({
+        detail: `Too many sign-in attempts. Please try again in ${retryAfterSec} seconds.`,
+      });
+    }
+
     const user = store.users.find((u) => u.email === email && u.is_active);
     if (!user || !password || !bcrypt.compareSync(password, user.password_hash)) {
       logAuditEvent(store, {
@@ -362,47 +408,603 @@ export function createApiRouter(store) {
     return res.json({ id: note.id, is_read: true });
   });
 
+  const WITHDRAWABLE_STATUSES = ['requested', 'acknowledged', 'in_progress', 'support_offered', 'needs_more_help'];
+
+  const resolveReferralByCredential = (req, res, { codeRaw, passcodeRaw }) => {
+    const code = normalizeReferralCode(codeRaw);
+    const passcode = normalizePasscode(passcodeRaw);
+    const ip = getClientIp(req);
+    const codeLimit = referralTrackLimiter(`${ip}||${code || 'none'}`);
+    const ipLimit = referralTrackIpLimiter(ip);
+    if (!codeLimit.allowed || !ipLimit.allowed) {
+      const retryAfterSec = Math.max(codeLimit.retryAfterSec, ipLimit.retryAfterSec);
+      res.set('Retry-After', String(retryAfterSec));
+      res.status(429).json({
+        detail: `Too many tracking attempts. Please try again in ${retryAfterSec} seconds.`,
+      });
+      return null;
+    }
+    if (!code || !passcode) {
+      res.status(401).json({ detail: 'Invalid referral code or passcode.' });
+      return null;
+    }
+    const referral = store.supportReferrals.find((r) => r.referral_code === code);
+    if (
+      !referral ||
+      !verifyTrackingPasscode(passcode, referral.tracking_token_salt, referral.tracking_token_hash)
+    ) {
+      res.status(401).json({ detail: 'Invalid referral code or passcode.' });
+      return null;
+    }
+    return referral;
+  };
+
+  const serializeTrackedReferral = (referral) => {
+    const resource = store.supportResources.find((r) => r.id === referral.resource_id) || null;
+    const contact = referral.contact_retained
+      ? store.confidentialReferralContacts.find((c) => c.referral_id === referral.id) || null
+      : null;
+    const feedback = store.referralFeedback.find((f) => f.referral_id === referral.id) || null;
+    const timeline = store.referralUpdates
+      .filter((u) => u.referral_id === referral.id)
+      .sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime())
+      .map((u) => ({
+        id: u.id,
+        actor_type: u.actor_type,
+        event_type: u.event_type,
+        from_status: u.from_status,
+        to_status: u.to_status,
+        message: u.message,
+        created_at: u.created_at,
+      }));
+
+    const canFollowUp = ACTIVE_REFERRAL_STATUSES.has(referral.status);
+    const canConfirm = referral.status === 'support_offered' || referral.status === 'in_progress';
+    const canFeedback =
+      (referral.status === 'confirmed_received' || referral.status === 'closed') &&
+      !referral.feedback_submitted;
+    const canWithdraw = WITHDRAWABLE_STATUSES.includes(referral.status);
+
+    return {
+      referral_code: referral.referral_code,
+      referral_mode: referral.referral_mode,
+      status: referral.status,
+      citizen_confirmation_status: referral.citizen_confirmation_status,
+      district: referral.district,
+      zone: referral.zone,
+      age_band: referral.age_band,
+      support_category: referral.support_category,
+      support_topic: referral.support_topic,
+      preferred_mode: referral.preferred_mode,
+      preferred_time_window: referral.preferred_time_window,
+      request_summary: referral.request_summary,
+      has_confidential_contact: referral.has_confidential_contact,
+      contact_retained: referral.contact_retained,
+      masked_contact_summary: contact ? maskContactSummary(contact) : null,
+      contact_method: contact ? contact.contact_method : null,
+      follow_up_count: referral.follow_up_count,
+      feedback_submitted: referral.feedback_submitted,
+      data_origin: referral.data_origin || 'seeded_demo',
+      is_simulated: true,
+      opted_in_at: referral.opted_in_at,
+      acknowledged_at: referral.acknowledged_at,
+      support_offered_at: referral.support_offered_at,
+      confirmed_at: referral.confirmed_at,
+      closed_at: referral.closed_at,
+      updated_at: referral.updated_at,
+      resource: resource
+        ? {
+            id: resource.id,
+            title: resource.title,
+            category: resource.category,
+            district: resource.district,
+            service_mode: resource.service_mode,
+            contact_info: resource.contact_info,
+            availability_hours: resource.availability_hours,
+            verification_status: resource.verification_status,
+            verification_label:
+              resource.verification_status === 'verified' ? 'Demo Verified' : 'Unverified (Demo)',
+            is_active: resource.is_active,
+          }
+        : null,
+      timeline,
+      feedback: feedback
+        ? {
+            rating: feedback.rating,
+            helpful: feedback.helpful,
+            would_recommend: feedback.would_recommend,
+            comment: feedback.comment,
+            submitted_at: feedback.submitted_at,
+          }
+        : null,
+      permissions: {
+        can_follow_up: canFollowUp,
+        can_confirm: canConfirm,
+        can_feedback: canFeedback,
+        can_withdraw: canWithdraw,
+        can_delete_contact: Boolean(contact),
+      },
+    };
+  };
+
   router.get('/citizen/support', requireRoles('citizen'), (req, res) => {
     const profile = getCitizenProfile(req.user);
     if (!profile) return res.status(404).json({ detail: 'Citizen profile not found.' });
     const insights = getCitizenWellnessInsights(store, profile);
     const { early_warning_flag: ew, ...behavior } = insights.behavior;
+
+    // Only recommend active demo-verified services to citizens
+    const verifiedRecommendations = (insights.recommendations || []).filter((rec) => {
+      const full = store.supportResources.find((r) => r.id === rec.resource_id);
+      return full && full.is_active && full.verification_status === 'verified';
+    });
+
+    const activeVerifiedCount = store.supportResources.filter(
+      (r) => r.is_active && r.verification_status === 'verified'
+    ).length;
+
     return res.json({
       support_prompts_enabled: profile.support_prompts_enabled,
       behavior,
       early_warning: ew
         ? { summary: ew.explanation_summary, contributing_factors: ew.contributing_factors, is_diagnostic: false }
         : null,
-      recommendations: insights.recommendations,
+      recommendations: verifiedRecommendations,
+      total_verified_directory_services: activeVerifiedCount,
+      demo_tracking_credentials: config.demoMode ? DEMO_TRACKING_CREDENTIALS : [],
+      disclaimer:
+        'All services and tracking records shown are fictional simulated demo data — not real healthcare referrals or certified medical services.',
       is_simulated: true,
     });
   });
 
+  // Shared Support Directory (citizens see ONLY active demo-verified services)
+  router.get(
+    '/support/resources',
+    requireRoles('citizen', 'healthcare', 'government_admin'),
+    (req, res) => {
+      const role = req.user.role;
+      const category = req.query.category ? String(req.query.category).trim().toLowerCase() : '';
+      const district = req.query.district ? String(req.query.district).trim() : '';
+      const serviceMode = req.query.service_mode ? String(req.query.service_mode).trim().toLowerCase() : '';
+      const search = req.query.search ? String(req.query.search).trim().toLowerCase() : '';
+      const includeInactive = role === 'healthcare' && String(req.query.include_inactive) === 'true';
+      const verificationFilter = req.query.verification_status
+        ? String(req.query.verification_status).trim().toLowerCase()
+        : '';
+
+      const resources = store.supportResources
+        .filter((r) => {
+          if (role === 'citizen') {
+            if (!r.is_active || r.verification_status !== 'verified') return false;
+          } else if (role === 'government_admin') {
+            if (!r.is_active) return false;
+          } else if (!includeInactive && !r.is_active) {
+            return false;
+          }
+          if (role !== 'citizen' && verificationFilter && r.verification_status !== verificationFilter) {
+            return false;
+          }
+          if (category && r.category !== category) return false;
+          if (district && district !== 'All' && r.district !== district && r.district !== 'All Karnataka') {
+            return false;
+          }
+          if (serviceMode && r.service_mode !== serviceMode) return false;
+          if (search) {
+            const hay = `${r.title} ${r.description} ${r.district} ${r.zone || ''} ${r.category}`.toLowerCase();
+            if (!hay.includes(search)) return false;
+          }
+          return true;
+        })
+        .sort((a, b) => a.id - b.id)
+        .map((r) => serializeResourceForRole(store, r, role, config.healthcareMinCohortSize));
+
+      const districts = Array.from(
+        new Set(
+          store.supportResources
+            .filter((r) => (role === 'citizen' ? r.is_active && r.verification_status === 'verified' : true))
+            .map((r) => r.district)
+        )
+      ).sort();
+
+      return res.json({
+        resources,
+        available_districts: districts,
+        min_cohort_threshold: config.healthcareMinCohortSize,
+        disclaimer:
+          role === 'citizen'
+            ? 'Showing active Demo Verified fictional services only. These are NOT real certified healthcare services.'
+            : 'Simulated demo directory. Demo Verified status applies strictly within this fictional prototype.',
+        is_simulated: true,
+      });
+    }
+  );
+
+  // Unified referral creation (zero link to user_id, citizen_profile_id, purchases, or risk scores)
   router.post('/citizen/support/referral', requireRoles('citizen'), (req, res) => {
-    const profile = getCitizenProfile(req.user);
-    if (!profile) return res.status(404).json({ detail: 'Citizen profile not found.' });
+    const ip = getClientIp(req);
+    const userLimit = referralCreateLimiter(`${ip}||user:${req.user.id}`);
+    const ipLimit = referralCreateIpLimiter(ip);
+    if (!userLimit.allowed || !ipLimit.allowed) {
+      const retryAfterSec = Math.max(userLimit.retryAfterSec, ipLimit.retryAfterSec);
+      res.set('Retry-After', String(retryAfterSec));
+      return res.status(429).json({
+        detail: `Too many referral submissions. Please try again in ${retryAfterSec} seconds.`,
+      });
+    }
+
     const resourceId = Number(req.body?.resource_id);
-    const resource = store.supportResources.find((r) => r.id === resourceId && r.is_active);
+    const resource = store.supportResources.find((r) => r.id === resourceId);
     if (!resource) return res.status(404).json({ detail: 'Support resource not found.' });
+    if (!resource.is_active) {
+      return res.status(409).json({ detail: 'This support service is currently deactivated and cannot accept new referrals.' });
+    }
+    if (resource.verification_status !== 'verified') {
+      return res.status(409).json({ detail: 'This support service is pending verification and cannot accept new referrals yet.' });
+    }
+
+    const referralMode = String(req.body?.referral_mode || 'anonymous').trim().toLowerCase();
+    if (!['anonymous', 'confidential'].includes(referralMode)) {
+      return res.status(400).json({ detail: "referral_mode must be 'anonymous' or 'confidential'." });
+    }
+
+    const supportTopic = String(req.body?.support_topic || 'general_wellness_info').trim().toLowerCase();
+    if (!SUPPORT_TOPICS.includes(supportTopic)) {
+      return res.status(400).json({ detail: 'Invalid support_topic selection.' });
+    }
+    const preferredMode = String(req.body?.preferred_mode || resource.service_mode || 'phone').trim().toLowerCase();
+    const validPrefMode = PREFERRED_MODES.includes(preferredMode) ? preferredMode : 'phone';
+    const preferredTime = String(req.body?.preferred_time_window || 'anytime').trim().toLowerCase();
+    const validPrefTime = PREFERRED_TIME_WINDOWS.includes(preferredTime) ? preferredTime : 'anytime';
+
+    // Strictly optional demographics — never auto-attached from citizen account or resource
+    const districtInput = String(req.body?.district ?? '').trim();
+    const district =
+      districtInput && districtInput.toLowerCase() !== 'prefer_not_to_say'
+        ? districtInput.slice(0, 80)
+        : null;
+    const zoneRaw = String(req.body?.zone || '').trim();
+    const zone = zoneRaw ? zoneRaw.slice(0, 80) : null;
+    const ageBandRaw = String(req.body?.age_band || '').trim();
+    const ageBand = ageBandRaw && AGE_BANDS.includes(ageBandRaw) ? ageBandRaw : null;
+
+    let requestSummary = '';
+    try {
+      requestSummary = assertNoObviousPII(req.body?.request_summary || '', 'optional note');
+      if (district) assertNoObviousPII(district, 'district');
+      if (zone) assertNoObviousPII(zone, 'area/zone');
+    } catch (err) {
+      return res.status(err.status || 400).json({ detail: err.message });
+    }
+
+    let validatedContact = null;
+    if (referralMode === 'confidential') {
+      try {
+        validatedContact = validateConfidentialContact(req.body?.contact || req.body);
+      } catch (err) {
+        return res.status(err.status || 400).json({ detail: err.message });
+      }
+    }
+
+    // Generate unique referral code & one-time CSPRNG passcode (never store raw passcode)
+    let referralCode = generateReferralCode(referralMode);
+    while (store.supportReferrals.some((r) => r.referral_code === referralCode)) {
+      referralCode = generateReferralCode(referralMode);
+    }
+    const accessPasscode = generateAccessPasscode();
+    const { salt, hash } = hashTrackingPasscode(accessPasscode);
+    const nowIso = new Date().toISOString();
 
     const referral = {
       id: store.seq.supportReferral++,
-      referral_code: `REF-ANON-${crypto.randomBytes(3).toString('hex').toUpperCase()}`,
-      district: profile.district,
-      zone: profile.zone,
-      age_band: profile.age_band,
+      referral_code: referralCode,
+      referral_mode: referralMode,
+      tracking_token_salt: salt,
+      tracking_token_hash: hash,
       resource_id: resource.id,
+      district,
+      zone,
+      age_band: ageBand,
+      support_category: resource.category,
+      support_topic: supportTopic,
+      preferred_mode: validPrefMode,
+      preferred_time_window: validPrefTime,
+      request_summary: requestSummary,
       status: 'requested',
-      opted_in_at: new Date().toISOString(),
+      citizen_confirmation_status: 'pending',
+      has_confidential_contact: Boolean(validatedContact),
+      contact_retained: Boolean(validatedContact),
+      assigned_healthcare_user_id: null,
+      follow_up_count: 0,
+      feedback_submitted: false,
+      opted_in_at: nowIso,
+      acknowledged_at: null,
+      support_offered_at: null,
+      confirmed_at: null,
+      closed_at: null,
+      updated_at: nowIso,
+      data_origin: 'runtime_demo',
       is_simulated: true,
     };
     store.supportReferrals.push(referral);
+
+    if (validatedContact) {
+      store.confidentialReferralContacts.push({
+        id: store.seq.confidentialReferralContact++,
+        referral_id: referral.id,
+        ...validatedContact,
+        created_at: nowIso,
+      });
+    }
+
+    store.referralUpdates.push({
+      id: store.seq.referralUpdate++,
+      referral_id: referral.id,
+      actor_type: 'citizen',
+      event_type: 'created',
+      from_status: null,
+      to_status: 'requested',
+      message:
+        referralMode === 'anonymous'
+          ? 'Anonymous support request created (zero identifying fields stored).'
+          : 'Confidential support request created with explicit callback consent.',
+      created_at: nowIso,
+    });
+
+    // Zero citizen user_id / referral_code / passcode logged in audit trail
     return res.status(201).json({
       referral_code: referral.referral_code,
+      access_passcode: accessPasscode, // Shown ONCE only
+      referral_mode: referral.referral_mode,
       status: referral.status,
-      anonymised: true,
-      note: 'Your request was logged anonymously without linking to your purchase history.',
+      resource_title: resource.title,
+      resource_category: resource.category,
+      anonymised: referralMode === 'anonymous',
+      data_origin: 'runtime_demo',
+      is_simulated: true,
+      note:
+        referralMode === 'anonymous'
+          ? 'Save your tracking code and one-time passcode now. It is NOT linked to your account and cannot be recovered by the server.'
+          : 'Your confidential contact info is stored separately for authorised healthcare personnel only. Save your tracking code and one-time passcode to track or delete your contact anytime.',
     });
+  });
+
+  // --- Capability-Token Referral Tracking (Zero account linkage required) ---
+  router.post('/referrals/track', (req, res) => {
+    const referral = resolveReferralByCredential(req, res, {
+      codeRaw: req.body?.referral_code,
+      passcodeRaw: req.headers['x-referral-passcode'] || req.body?.access_passcode,
+    });
+    if (!referral) return undefined;
+    return res.json({ referral: serializeTrackedReferral(referral) });
+  });
+
+  router.post('/referrals/:code/follow-up', (req, res) => {
+    const referral = resolveReferralByCredential(req, res, {
+      codeRaw: req.params.code,
+      passcodeRaw: req.headers['x-referral-passcode'] || req.body?.access_passcode,
+    });
+    if (!referral) return undefined;
+    if (!ACTIVE_REFERRAL_STATUSES.has(referral.status)) {
+      return res.status(409).json({ detail: 'Follow-ups are only allowed on active referral requests.' });
+    }
+    const topic = String(req.body?.follow_up_topic || 'status_check').trim().toLowerCase();
+    if (!FOLLOW_UP_TOPICS.includes(topic)) {
+      return res.status(400).json({ detail: 'Invalid follow_up_topic.' });
+    }
+    let note = '';
+    try {
+      note = assertNoObviousPII(req.body?.message || '', 'follow-up note');
+    } catch (err) {
+      return res.status(err.status || 400).json({ detail: err.message });
+    }
+    const nowIso = new Date().toISOString();
+    referral.follow_up_count += 1;
+    referral.updated_at = nowIso;
+    const topicLabel = topic.replace(/_/g, ' ');
+    store.referralUpdates.push({
+      id: store.seq.referralUpdate++,
+      referral_id: referral.id,
+      actor_type: 'citizen',
+      event_type: 'follow_up',
+      from_status: referral.status,
+      to_status: referral.status,
+      message: note ? `[${topicLabel}] ${note}` : `Follow-up submitted: ${topicLabel}.`,
+      created_at: nowIso,
+    });
+    return res.json({ referral: serializeTrackedReferral(referral) });
+  });
+
+  router.post('/referrals/:code/confirm', (req, res) => {
+    const referral = resolveReferralByCredential(req, res, {
+      codeRaw: req.params.code,
+      passcodeRaw: req.headers['x-referral-passcode'] || req.body?.access_passcode,
+    });
+    if (!referral) return undefined;
+    if (referral.status !== 'support_offered' && referral.status !== 'in_progress') {
+      return res.status(409).json({ detail: 'Confirmation is available once support is in progress or offered.' });
+    }
+    const outcome = String(req.body?.outcome || '').trim().toLowerCase();
+    if (!['received', 'needs_more_help'].includes(outcome)) {
+      return res.status(400).json({ detail: "outcome must be 'received' or 'needs_more_help'." });
+    }
+    let note = '';
+    try {
+      note = assertNoObviousPII(req.body?.message || '', 'confirmation note');
+    } catch (err) {
+      return res.status(err.status || 400).json({ detail: err.message });
+    }
+    const prev = referral.status;
+    const nowIso = new Date().toISOString();
+    if (outcome === 'received') {
+      referral.status = 'confirmed_received';
+      referral.citizen_confirmation_status = 'received';
+      referral.confirmed_at = nowIso;
+    } else {
+      referral.status = 'needs_more_help';
+      referral.citizen_confirmation_status = 'needs_more_help';
+      referral.follow_up_count += 1;
+    }
+    referral.updated_at = nowIso;
+    store.referralUpdates.push({
+      id: store.seq.referralUpdate++,
+      referral_id: referral.id,
+      actor_type: 'citizen',
+      event_type: 'confirmation',
+      from_status: prev,
+      to_status: referral.status,
+      message:
+        note ||
+        (outcome === 'received'
+          ? 'Citizen confirmed support was received. Optional feedback is now unlocked.'
+          : 'Citizen requested additional help from the support team.'),
+      created_at: nowIso,
+    });
+    return res.json({ referral: serializeTrackedReferral(referral) });
+  });
+
+  router.post('/referrals/:code/feedback', (req, res) => {
+    const referral = resolveReferralByCredential(req, res, {
+      codeRaw: req.params.code,
+      passcodeRaw: req.headers['x-referral-passcode'] || req.body?.access_passcode,
+    });
+    if (!referral) return undefined;
+    if (referral.status !== 'confirmed_received' && referral.status !== 'closed') {
+      return res.status(409).json({
+        detail: 'Optional feedback is only available after you confirm support has been received.',
+      });
+    }
+    if (referral.feedback_submitted || store.referralFeedback.some((f) => f.referral_id === referral.id)) {
+      return res.status(409).json({ detail: 'Feedback has already been submitted for this referral.' });
+    }
+    const rating = Number(req.body?.rating);
+    if (!Number.isInteger(rating) || rating < 1 || rating > 5) {
+      return res.status(400).json({ detail: 'Rating must be an integer between 1 and 5.' });
+    }
+    const helpful = Boolean(req.body?.helpful);
+    const wouldRecommend =
+      typeof req.body?.would_recommend === 'boolean' ? req.body.would_recommend : null;
+    let comment = '';
+    try {
+      comment = assertNoObviousPII(req.body?.comment || '', 'feedback comment');
+    } catch (err) {
+      return res.status(err.status || 400).json({ detail: err.message });
+    }
+
+    const nowIso = new Date().toISOString();
+    store.referralFeedback.push({
+      id: store.seq.referralFeedback++,
+      referral_id: referral.id,
+      resource_id: referral.resource_id,
+      referral_mode: referral.referral_mode,
+      rating,
+      helpful,
+      would_recommend: wouldRecommend,
+      comment,
+      submitted_at: nowIso,
+      data_origin: 'runtime_demo',
+      is_simulated: true,
+    });
+    referral.feedback_submitted = true;
+    referral.updated_at = nowIso;
+    store.referralUpdates.push({
+      id: store.seq.referralUpdate++,
+      referral_id: referral.id,
+      actor_type: 'citizen',
+      event_type: 'feedback',
+      from_status: referral.status,
+      to_status: referral.status,
+      message: 'Optional feedback submitted.',
+      created_at: nowIso,
+    });
+    return res.status(201).json({ referral: serializeTrackedReferral(referral) });
+  });
+
+  router.post('/referrals/:code/withdraw', (req, res) => {
+    const referral = resolveReferralByCredential(req, res, {
+      codeRaw: req.params.code,
+      passcodeRaw: req.headers['x-referral-passcode'] || req.body?.access_passcode,
+    });
+    if (!referral) return undefined;
+    if (!WITHDRAWABLE_STATUSES.includes(referral.status)) {
+      return res.status(409).json({ detail: 'This referral can no longer be withdrawn.' });
+    }
+    const prev = referral.status;
+    const nowIso = new Date().toISOString();
+    referral.status = 'withdrawn';
+    referral.closed_at = nowIso;
+    referral.updated_at = nowIso;
+
+    let contactDeleted = false;
+    const contactIdx = store.confidentialReferralContacts.findIndex((c) => c.referral_id === referral.id);
+    if (contactIdx !== -1) {
+      store.confidentialReferralContacts.splice(contactIdx, 1);
+      contactDeleted = true;
+    }
+    if (referral.contact_retained) {
+      referral.contact_retained = false;
+    }
+
+    store.referralUpdates.push({
+      id: store.seq.referralUpdate++,
+      referral_id: referral.id,
+      actor_type: 'citizen',
+      event_type: 'status_change',
+      from_status: prev,
+      to_status: 'withdrawn',
+      message: contactDeleted
+        ? 'Citizen withdrew this voluntary support request. Stored confidential contact details were automatically removed.'
+        : 'Citizen withdrew this voluntary support request.',
+      created_at: nowIso,
+    });
+    if (contactDeleted) {
+      store.referralUpdates.push({
+        id: store.seq.referralUpdate++,
+        referral_id: referral.id,
+        actor_type: 'citizen',
+        event_type: 'contact_deleted',
+        from_status: 'withdrawn',
+        to_status: 'withdrawn',
+        message: 'Confidential contact details were automatically deleted upon withdrawal.',
+        created_at: nowIso,
+      });
+      logAuditEvent(store, {
+        action: 'referral.confidential_contact_deleted_on_withdraw',
+        targetType: 'support_referral',
+        targetId: referral.id,
+        actorRole: 'citizen_capability',
+        summary: `Confidential contact automatically deleted on withdrawal of referral #${referral.id}`,
+        details: { referral_mode: referral.referral_mode, contact_retained: false },
+      });
+    }
+    return res.json({ referral: serializeTrackedReferral(referral) });
+  });
+
+  router.delete('/referrals/:code/contact', (req, res) => {
+    const referral = resolveReferralByCredential(req, res, {
+      codeRaw: req.params.code,
+      passcodeRaw: req.headers['x-referral-passcode'] || req.body?.access_passcode,
+    });
+    if (!referral) return undefined;
+    const idx = store.confidentialReferralContacts.findIndex((c) => c.referral_id === referral.id);
+    if (idx === -1) {
+      return res.status(404).json({ detail: 'No confidential contact record is currently stored for this referral.' });
+    }
+    store.confidentialReferralContacts.splice(idx, 1);
+    const nowIso = new Date().toISOString();
+    referral.contact_retained = false;
+    referral.updated_at = nowIso;
+    store.referralUpdates.push({
+      id: store.seq.referralUpdate++,
+      referral_id: referral.id,
+      actor_type: 'citizen',
+      event_type: 'contact_deleted',
+      from_status: referral.status,
+      to_status: referral.status,
+      message: 'Voluntarily provided contact information was deleted at the requester’s choice.',
+      created_at: nowIso,
+    });
+    return res.json({ deleted: true, referral: serializeTrackedReferral(referral) });
   });
 
   router.put('/citizen/privacy', requireRoles('citizen'), (req, res) => {
@@ -1005,6 +1607,17 @@ export function createApiRouter(store) {
     return res.json({ logs });
   });
 
+  // Dedicated Government Admin aggregate-only referral summary (ZERO individual IDs, codes, messages, contacts, or feedback)
+  router.get('/admin/referrals/summary', requireRoles('government_admin'), (_req, res) => {
+    const summary = buildSuppressedReferralSummary(store, config.healthcareMinCohortSize);
+    const feedback = buildSuppressedFeedbackSummary(store, config.healthcareMinCohortSize);
+    return res.json({
+      ...summary,
+      feedback_summary: feedback,
+      role_scope: 'government_admin_aggregate_only',
+    });
+  });
+
   // --- Healthcare ---
   router.get('/healthcare/areas', requireRoles('healthcare', 'government_admin'), (_req, res) => {
     const areas = getHealthcareAreaAggregates(store, config.healthcareMinCohortSize);
@@ -1030,15 +1643,30 @@ export function createApiRouter(store) {
       e.transaction_count += r.transaction_count;
       e.total_units = Math.round((e.total_units + r.total_units) * 100) / 100;
     }
+    const minCohort = config.healthcareMinCohortSize;
+    const totalRef = store.supportReferrals.length;
+    const anonRef = store.supportReferrals.filter((r) => r.referral_mode === 'anonymous').length;
+    const confRef = store.supportReferrals.filter((r) => r.referral_mode === 'confidential').length;
+    const totalRefSuppressed = totalRef < minCohort;
+    // Suppress both mode counts when either mode is below threshold to prevent differencing.
+    const modeCountsSuppressed = totalRefSuppressed || anonRef < minCohort || confRef < minCohort;
+
     return res.json({
       summary: {
         qualifying_cohorts: rows.length,
         total_transactions: totalTxns,
         total_units: totalUnits,
-        anonymous_referrals: store.supportReferrals.length,
+        min_referral_threshold: minCohort,
+        total_referral_requests: totalRefSuppressed ? null : totalRef,
+        total_referral_requests_suppressed: totalRefSuppressed,
+        anonymous_referrals: modeCountsSuppressed ? null : anonRef,
+        anonymous_referrals_suppressed: modeCountsSuppressed,
+        confidential_referrals: modeCountsSuppressed ? null : confRef,
+        confidential_referrals_suppressed: modeCountsSuppressed,
       },
       by_age_band: [...byAgeBand.values()],
-      privacy_note: 'No identifiable citizen records are accessible to healthcare accounts.',
+      privacy_note:
+        `No identifiable citizen records are accessible to healthcare accounts. Referral counts represent requests, NOT distinct citizens, and counts below ${minCohort} (including mode splits that could reveal a small group) are suppressed.`,
       is_simulated: true,
     });
   });
@@ -1068,42 +1696,485 @@ export function createApiRouter(store) {
     });
   });
 
-  router.get('/healthcare/resources', requireRoles('healthcare', 'government_admin'), (_req, res) => {
+  // --- Shared Support Directory Management (Healthcare write; Admin read-only) ---
+  router.get('/healthcare/resources', requireRoles('healthcare', 'government_admin'), (req, res) => {
+    const includeInactive =
+      req.user.role === 'healthcare' && String(req.query.include_inactive ?? 'true') !== 'false';
+    const category = req.query.category ? String(req.query.category).trim().toLowerCase() : '';
+    const verification = req.query.verification_status
+      ? String(req.query.verification_status).trim().toLowerCase()
+      : '';
+    const search = req.query.search ? String(req.query.search).trim().toLowerCase() : '';
+
     const resources = store.supportResources
-      .filter((r) => r.is_active)
-      .map((r) => ({
-        id: r.id,
-        title: r.title,
-        category: r.category,
-        district: r.district,
-        description: r.description,
-        contact_info: r.contact_info,
-        is_simulated: r.is_simulated,
-      }));
-    return res.json({ resources });
+      .filter((r) => {
+        if (!includeInactive && !r.is_active) return false;
+        if (category && r.category !== category) return false;
+        if (verification && r.verification_status !== verification) return false;
+        if (search) {
+          const hay = `${r.title} ${r.description} ${r.district} ${r.zone || ''} ${r.category}`.toLowerCase();
+          if (!hay.includes(search)) return false;
+        }
+        return true;
+      })
+      .sort((a, b) => a.id - b.id)
+      .map((r) => serializeResourceForRole(store, r, req.user.role, config.healthcareMinCohortSize));
+
+    return res.json({
+      resources,
+      min_cohort_threshold: config.healthcareMinCohortSize,
+      can_manage: req.user.role === 'healthcare',
+      disclaimer:
+        'Demo Verified status applies strictly inside this fictional prototype. Resource metrics below 5 referral requests/feedback entries are suppressed.',
+      is_simulated: true,
+    });
   });
 
+  router.post('/healthcare/resources', requireRoles('healthcare'), (req, res) => {
+    const title = String(req.body?.title || '').trim();
+    const category = String(req.body?.category || '').trim().toLowerCase();
+    const district = String(req.body?.district || '').trim();
+    const serviceMode = String(req.body?.service_mode || 'phone').trim().toLowerCase();
+    const description = String(req.body?.description || '').trim();
+    const contactInfo = String(req.body?.contact_info || '').trim();
+    const costType = String(req.body?.cost_type || 'free').trim().toLowerCase();
+
+    if (title.length < 3 || district.length < 2 || description.length < 10 || contactInfo.length < 3) {
+      return res.status(400).json({
+        detail: 'Title, district, description (min 10 chars), and demo contact info are required.',
+      });
+    }
+    if (!SUPPORT_CATEGORIES.includes(category)) {
+      return res.status(400).json({ detail: 'Invalid support category.' });
+    }
+    if (!SERVICE_MODES.includes(serviceMode)) {
+      return res.status(400).json({ detail: 'Invalid service mode.' });
+    }
+    if (!COST_TYPES.includes(costType)) {
+      return res.status(400).json({ detail: 'Invalid cost type.' });
+    }
+
+    const langs = Array.isArray(req.body?.languages)
+      ? req.body.languages.map((l) => String(l).trim()).filter(Boolean).slice(0, 6)
+      : String(req.body?.languages || 'English, Kannada')
+          .split(',')
+          .map((l) => l.trim())
+          .filter(Boolean)
+          .slice(0, 6);
+
+    const nowIso = new Date().toISOString();
+    const verified = req.body?.verification_status === 'verified';
+    const created = {
+      id: store.seq.supportResource++,
+      title: title.slice(0, 120),
+      category,
+      district: district.slice(0, 80),
+      zone: String(req.body?.zone || '').trim().slice(0, 80) || null,
+      service_mode: serviceMode,
+      description: description.slice(0, 500),
+      contact_info: contactInfo.slice(0, 180),
+      availability_hours: String(req.body?.availability_hours || 'By appointment (demo)').trim().slice(0, 100),
+      languages: langs.length ? langs : ['English'],
+      cost_type: costType,
+      eligibility_note: String(req.body?.eligibility_note || 'Voluntary and confidential (demo).').trim().slice(0, 200),
+      is_active: true,
+      verification_status: verified ? 'verified' : 'unverified',
+      verified_by_user_id: verified ? req.user.id : null,
+      verified_at: verified ? nowIso : null,
+      created_by_user_id: req.user.id,
+      updated_by_user_id: req.user.id,
+      created_at: nowIso,
+      updated_at: nowIso,
+      data_origin: 'runtime_demo',
+      is_simulated: true,
+    };
+    store.supportResources.push(created);
+
+    logAuditEvent(store, {
+      action: 'support_resource.created',
+      targetType: 'support_resource',
+      targetId: created.id,
+      actorUser: req.user,
+      summary: `Added demo support service '${created.title}' (${created.verification_status})`,
+      details: { category: created.category, district: created.district, verification_status: created.verification_status },
+    });
+
+    return res.status(201).json({
+      resource: serializeResourceForRole(store, created, req.user.role, config.healthcareMinCohortSize),
+    });
+  });
+
+  router.patch('/healthcare/resources/:id', requireRoles('healthcare'), (req, res) => {
+    const id = Number(req.params.id);
+    const resource = store.supportResources.find((r) => r.id === id);
+    if (!resource) return res.status(404).json({ detail: 'Support resource not found.' });
+
+    if (req.body?.title !== undefined) {
+      const t = String(req.body.title).trim();
+      if (t.length < 3) return res.status(400).json({ detail: 'Title must be at least 3 characters.' });
+      resource.title = t.slice(0, 120);
+    }
+    if (req.body?.category !== undefined) {
+      const cat = String(req.body.category).trim().toLowerCase();
+      if (!SUPPORT_CATEGORIES.includes(cat)) return res.status(400).json({ detail: 'Invalid category.' });
+      resource.category = cat;
+    }
+    if (req.body?.district !== undefined) {
+      const d = String(req.body.district).trim();
+      if (d.length < 2) return res.status(400).json({ detail: 'District is required.' });
+      resource.district = d.slice(0, 80);
+    }
+    if (req.body?.zone !== undefined) {
+      resource.zone = String(req.body.zone || '').trim().slice(0, 80) || null;
+    }
+    if (req.body?.service_mode !== undefined) {
+      const sm = String(req.body.service_mode).trim().toLowerCase();
+      if (!SERVICE_MODES.includes(sm)) return res.status(400).json({ detail: 'Invalid service mode.' });
+      resource.service_mode = sm;
+    }
+    if (req.body?.description !== undefined) {
+      const desc = String(req.body.description).trim();
+      if (desc.length < 10) return res.status(400).json({ detail: 'Description must be at least 10 characters.' });
+      resource.description = desc.slice(0, 500);
+    }
+    if (req.body?.contact_info !== undefined) {
+      const c = String(req.body.contact_info).trim();
+      if (c.length < 3) return res.status(400).json({ detail: 'Contact info is required.' });
+      resource.contact_info = c.slice(0, 180);
+    }
+    if (req.body?.availability_hours !== undefined) {
+      resource.availability_hours = String(req.body.availability_hours).trim().slice(0, 100);
+    }
+    if (req.body?.cost_type !== undefined) {
+      const ct = String(req.body.cost_type).trim().toLowerCase();
+      if (!COST_TYPES.includes(ct)) return res.status(400).json({ detail: 'Invalid cost type.' });
+      resource.cost_type = ct;
+    }
+    if (req.body?.eligibility_note !== undefined) {
+      resource.eligibility_note = String(req.body.eligibility_note).trim().slice(0, 200);
+    }
+    if (req.body?.languages !== undefined) {
+      const langs = Array.isArray(req.body.languages)
+        ? req.body.languages.map((l) => String(l).trim()).filter(Boolean).slice(0, 6)
+        : String(req.body.languages).split(',').map((l) => l.trim()).filter(Boolean).slice(0, 6);
+      if (langs.length) resource.languages = langs;
+    }
+
+    resource.updated_by_user_id = req.user.id;
+    resource.updated_at = new Date().toISOString();
+
+    logAuditEvent(store, {
+      action: 'support_resource.updated',
+      targetType: 'support_resource',
+      targetId: resource.id,
+      actorUser: req.user,
+      summary: `Updated demo support service '${resource.title}'`,
+      details: { category: resource.category, district: resource.district },
+    });
+
+    return res.json({
+      resource: serializeResourceForRole(store, resource, req.user.role, config.healthcareMinCohortSize),
+    });
+  });
+
+  router.patch('/healthcare/resources/:id/verify', requireRoles('healthcare'), (req, res) => {
+    const id = Number(req.params.id);
+    const resource = store.supportResources.find((r) => r.id === id);
+    if (!resource) return res.status(404).json({ detail: 'Support resource not found.' });
+    const nextStatus = String(req.body?.verification_status || '').trim().toLowerCase();
+    if (!['verified', 'unverified'].includes(nextStatus)) {
+      return res.status(400).json({ detail: "verification_status must be 'verified' or 'unverified'." });
+    }
+    const nowIso = new Date().toISOString();
+    resource.verification_status = nextStatus;
+    resource.verified_by_user_id = nextStatus === 'verified' ? req.user.id : null;
+    resource.verified_at = nextStatus === 'verified' ? nowIso : null;
+    resource.updated_by_user_id = req.user.id;
+    resource.updated_at = nowIso;
+
+    logAuditEvent(store, {
+      action: 'support_resource.verification_updated',
+      targetType: 'support_resource',
+      targetId: resource.id,
+      actorUser: req.user,
+      summary: `Marked demo support service #${resource.id} as ${nextStatus}`,
+      details: { verification_status: nextStatus },
+    });
+
+    return res.json({
+      resource: serializeResourceForRole(store, resource, req.user.role, config.healthcareMinCohortSize),
+    });
+  });
+
+  router.patch('/healthcare/resources/:id/status', requireRoles('healthcare'), (req, res) => {
+    const id = Number(req.params.id);
+    const resource = store.supportResources.find((r) => r.id === id);
+    if (!resource) return res.status(404).json({ detail: 'Support resource not found.' });
+    if (typeof req.body?.is_active !== 'boolean') {
+      return res.status(400).json({ detail: 'is_active boolean is required.' });
+    }
+    resource.is_active = req.body.is_active;
+    resource.updated_by_user_id = req.user.id;
+    resource.updated_at = new Date().toISOString();
+
+    logAuditEvent(store, {
+      action: 'support_resource.status_updated',
+      targetType: 'support_resource',
+      targetId: resource.id,
+      actorUser: req.user,
+      summary: `${resource.is_active ? 'Activated' : 'Deactivated'} demo support service #${resource.id}`,
+      details: { is_active: resource.is_active },
+    });
+
+    return res.json({
+      resource: serializeResourceForRole(store, resource, req.user.role, config.healthcareMinCohortSize),
+    });
+  });
+
+  // --- Aggregate-Only Referral & Feedback Summaries (Healthcare + Admin; strictly suppressed) ---
   router.get('/healthcare/referrals', requireRoles('healthcare', 'government_admin'), (_req, res) => {
-    const grouped = new Map();
-    for (const r of store.supportReferrals) {
-      const key = `${r.district}||${r.zone}||${r.age_band}||${r.status}`;
-      if (!grouped.has(key)) {
-        grouped.set(key, {
+    return res.json(buildSuppressedReferralSummary(store, config.healthcareMinCohortSize));
+  });
+
+  router.get('/healthcare/referrals/feedback-summary', requireRoles('healthcare', 'government_admin'), (_req, res) => {
+    return res.json(buildSuppressedFeedbackSummary(store, config.healthcareMinCohortSize));
+  });
+
+  // --- Actionable Referral Management Queue (HEALTHCARE ONLY — Admin gets 403) ---
+  router.get('/healthcare/referrals/queue', requireRoles('healthcare'), (req, res) => {
+    const statusFilter = req.query.status ? String(req.query.status).trim().toLowerCase() : '';
+    const modeFilter = req.query.referral_mode ? String(req.query.referral_mode).trim().toLowerCase() : '';
+    const categoryFilter = req.query.category ? String(req.query.category).trim().toLowerCase() : '';
+    const districtFilter = req.query.district ? String(req.query.district).trim() : '';
+    const resourceFilter = req.query.resource_id ? Number(req.query.resource_id) : null;
+    const originFilter = req.query.data_origin ? String(req.query.data_origin).trim().toLowerCase() : '';
+    const search = req.query.search ? String(req.query.search).trim().toUpperCase() : '';
+
+    const resourceById = new Map(store.supportResources.map((r) => [r.id, r]));
+
+    const items = store.supportReferrals
+      .filter((r) => {
+        if (statusFilter && r.status !== statusFilter) return false;
+        if (modeFilter && r.referral_mode !== modeFilter) return false;
+        if (categoryFilter && r.support_category !== categoryFilter) return false;
+        if (districtFilter && r.district !== districtFilter) return false;
+        if (resourceFilter && r.resource_id !== resourceFilter) return false;
+        if (originFilter && (r.data_origin || 'seeded_demo') !== originFilter) return false;
+        if (search && !r.referral_code.includes(search)) return false;
+        return true;
+      })
+      .sort((a, b) => new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime())
+      .map((r) => {
+        const resObj = resourceById.get(r.resource_id);
+        return {
+          id: r.id,
+          referral_code: r.referral_code,
+          referral_mode: r.referral_mode,
+          status: r.status,
+          citizen_confirmation_status: r.citizen_confirmation_status,
+          resource_id: r.resource_id,
+          resource_title: resObj?.title || 'Archived Demo Service',
+          support_category: r.support_category,
+          support_topic: r.support_topic,
           district: r.district,
           zone: r.zone,
           age_band: r.age_band,
-          status: r.status,
-          count: 0,
-          anonymised: true,
+          preferred_mode: r.preferred_mode,
+          preferred_time_window: r.preferred_time_window,
+          has_confidential_contact: r.has_confidential_contact,
+          contact_retained: r.contact_retained,
+          follow_up_count: r.follow_up_count,
+          feedback_submitted: r.feedback_submitted,
+          opted_in_at: r.opted_in_at,
+          updated_at: r.updated_at,
+          data_origin: r.data_origin || 'seeded_demo',
           is_simulated: true,
-        });
-      }
-      grouped.get(key).count += 1;
-    }
+        };
+      });
+
+    const counts = {
+      total: store.supportReferrals.length,
+      requested: store.supportReferrals.filter((r) => r.status === 'requested').length,
+      acknowledged: store.supportReferrals.filter((r) => r.status === 'acknowledged').length,
+      in_progress: store.supportReferrals.filter((r) => r.status === 'in_progress').length,
+      support_offered: store.supportReferrals.filter((r) => r.status === 'support_offered').length,
+      needs_more_help: store.supportReferrals.filter((r) => r.status === 'needs_more_help').length,
+      confirmed_received: store.supportReferrals.filter((r) => r.status === 'confirmed_received').length,
+      closed: store.supportReferrals.filter((r) => r.status === 'closed').length,
+      withdrawn: store.supportReferrals.filter((r) => r.status === 'withdrawn').length,
+    };
+
     return res.json({
-      referrals_summary: [...grouped.values()],
-      privacy_note: 'Referrals contain zero citizen IDs and are never linked to purchase logs.',
+      items,
+      counts,
+      privacy_note:
+        'Healthcare-only queue. Confidential contact values are withheld from list views and require an explicit audited reveal. Zero purchase histories or citizen account IDs exist here.',
+      is_simulated: true,
     });
+  });
+
+  router.get('/healthcare/referrals/:id', requireRoles('healthcare'), (req, res) => {
+    const id = Number(req.params.id);
+    const referral = store.supportReferrals.find((r) => r.id === id);
+    if (!referral) return res.status(404).json({ detail: 'Referral not found.' });
+
+    const serialized = serializeTrackedReferral(referral);
+    return res.json({
+      referral: {
+        id: referral.id,
+        ...serialized,
+        allowed_next_statuses: HEALTHCARE_ALLOWED_TRANSITIONS[referral.status] || [],
+      },
+    });
+  });
+
+  // Explicit, audit-logged reveal of confidential contact info (HEALTHCARE ONLY)
+  router.get('/healthcare/referrals/:id/contact', requireRoles('healthcare'), (req, res) => {
+    const id = Number(req.params.id);
+    const referral = store.supportReferrals.find((r) => r.id === id);
+    if (!referral) return res.status(404).json({ detail: 'Referral not found.' });
+    if (referral.referral_mode !== 'confidential' || !referral.contact_retained) {
+      return res.status(404).json({
+        detail: 'No confidential contact details are stored for this referral.',
+      });
+    }
+    const contact = store.confidentialReferralContacts.find((c) => c.referral_id === referral.id);
+    if (!contact) {
+      return res.status(404).json({ detail: 'Confidential contact record not found.' });
+    }
+
+    // Log access WITHOUT storing any contact text or citizen identity
+    logAuditEvent(store, {
+      action: 'referral.confidential_contact_viewed',
+      targetType: 'support_referral',
+      targetId: referral.id,
+      actorUser: req.user,
+      summary: `Healthcare user viewed confidential contact for referral #${referral.id}`,
+      details: { referral_mode: 'confidential', contact_method: contact.contact_method },
+    });
+
+    return res.json({
+      contact: {
+        preferred_name: contact.preferred_name,
+        contact_method: contact.contact_method,
+        contact_value: contact.contact_value,
+        best_time_to_reach: contact.best_time_to_reach,
+        consent_recorded_at: contact.consent_recorded_at,
+        is_simulated: true,
+      },
+    });
+  });
+
+  router.patch('/healthcare/referrals/:id/status', requireRoles('healthcare'), (req, res) => {
+    const id = Number(req.params.id);
+    const referral = store.supportReferrals.find((r) => r.id === id);
+    if (!referral) return res.status(404).json({ detail: 'Referral not found.' });
+
+    const nextStatus = String(req.body?.status || '').trim().toLowerCase();
+    const allowed = HEALTHCARE_ALLOWED_TRANSITIONS[referral.status] || [];
+    if (!allowed.includes(nextStatus)) {
+      return res.status(409).json({
+        detail: `Cannot transition referral from '${referral.status}' to '${nextStatus}'. Allowed: ${allowed.join(', ') || 'none'}.`,
+      });
+    }
+
+    const note = String(req.body?.message || '').trim().slice(0, 500);
+    const prev = referral.status;
+    const nowIso = new Date().toISOString();
+    referral.status = nextStatus;
+    referral.assigned_healthcare_user_id = req.user.id;
+    referral.updated_at = nowIso;
+    if (nextStatus === 'acknowledged' && !referral.acknowledged_at) referral.acknowledged_at = nowIso;
+    if (nextStatus === 'support_offered') referral.support_offered_at = nowIso;
+    if (nextStatus === 'closed') referral.closed_at = nowIso;
+
+    store.referralUpdates.push({
+      id: store.seq.referralUpdate++,
+      referral_id: referral.id,
+      actor_type: 'healthcare',
+      event_type: 'status_change',
+      from_status: prev,
+      to_status: nextStatus,
+      message: note || `Status updated to ${nextStatus.replace(/_/g, ' ')}.`,
+      created_at: nowIso,
+    });
+
+    logAuditEvent(store, {
+      action: 'referral.status_updated',
+      targetType: 'support_referral',
+      targetId: referral.id,
+      actorUser: req.user,
+      summary: `Updated referral #${referral.id} status ${prev} -> ${nextStatus}`,
+      details: { referral_mode: referral.referral_mode, from_status: prev, to_status: nextStatus },
+    });
+
+    return res.json({
+      referral: {
+        id: referral.id,
+        ...serializeTrackedReferral(referral),
+        allowed_next_statuses: HEALTHCARE_ALLOWED_TRANSITIONS[referral.status] || [],
+      },
+    });
+  });
+
+  router.post('/healthcare/referrals/:id/respond', requireRoles('healthcare'), (req, res) => {
+    const id = Number(req.params.id);
+    const referral = store.supportReferrals.find((r) => r.id === id);
+    if (!referral) return res.status(404).json({ detail: 'Referral not found.' });
+    if (referral.status === 'withdrawn' || referral.status === 'closed') {
+      return res.status(409).json({
+        detail: `Cannot reply to a ${referral.status} referral.`,
+      });
+    }
+    const message = String(req.body?.message || '').trim();
+    if (message.length < 3) {
+      return res.status(400).json({ detail: 'Response message must be at least 3 characters.' });
+    }
+    const nowIso = new Date().toISOString();
+    referral.assigned_healthcare_user_id = req.user.id;
+    referral.updated_at = nowIso;
+
+    store.referralUpdates.push({
+      id: store.seq.referralUpdate++,
+      referral_id: referral.id,
+      actor_type: 'healthcare',
+      event_type: 'response',
+      from_status: referral.status,
+      to_status: referral.status,
+      message: message.slice(0, 500),
+      created_at: nowIso,
+    });
+
+    // Audit response event WITHOUT recording private message content or contact details.
+    logAuditEvent(store, {
+      action: 'referral.healthcare_responded',
+      targetType: 'support_referral',
+      targetId: referral.id,
+      actorUser: req.user,
+      summary: `Healthcare user posted a private timeline response for referral #${referral.id}`,
+      details: {
+        referral_mode: referral.referral_mode,
+        status: referral.status,
+        message_length: Math.min(message.length, 500),
+      },
+    });
+
+    return res.status(201).json({
+      referral: {
+        id: referral.id,
+        ...serializeTrackedReferral(referral),
+        allowed_next_statuses: HEALTHCARE_ALLOWED_TRANSITIONS[referral.status] || [],
+      },
+    });
+  });
+
+  // Safe demo reset for Support Directory & Referrals ONLY (never touches users/txns/policy/code)
+  router.post('/healthcare/demo/reset', requireRoles('healthcare'), (req, res) => {
+    if (req.body?.confirm !== true) {
+      return res.status(400).json({ detail: 'Explicit confirmation ({ confirm: true }) is required to reset demo data.' });
+    }
+    const result = resetSupportDemoData(store, req.user);
+    return res.json({ reset: true, ...result });
   });
 
   return router;

@@ -4,6 +4,7 @@ import {
   AlertTriangle,
   FileText,
   Gavel,
+  HeartHandshake,
   LayoutDashboard,
   MapPin,
   RefreshCw,
@@ -25,6 +26,7 @@ import {
 import { apiRequest } from '../api/client';
 import { PortalShell } from '../components/layout/PortalShell';
 import { KarnatakaMap } from '../components/maps/KarnatakaMap';
+import { HealthcareReferralManager } from '../components/support/HealthcareReferralManager';
 import {
   EmptyState,
   ErrorBanner,
@@ -40,6 +42,7 @@ const NAV_ITEMS = [
   { id: 'shops', label: 'Shops & Compliance', icon: Store },
   { id: 'transactions', label: 'Transactions', icon: Activity },
   { id: 'forecasts', label: 'Demand Forecast', icon: TrendingUp },
+  { id: 'referrals', label: 'Referrals Summary', icon: HeartHandshake },
   { id: 'disputes', label: 'Disputes', icon: Gavel },
   { id: 'policy', label: 'Demo Policy', icon: Scale },
   { id: 'audit', label: 'Audit Logs', icon: FileText },
@@ -425,7 +428,7 @@ export default function AdminPortal() {
                 <div className="civic-card flex flex-wrap items-center justify-between gap-3 p-5">
                   <div>
                     <h2 className="text-base font-bold text-forest-900 dark:text-cream-50">
-                      Simulated Area Demand Forecast (RandomForest)
+                      Simulated Area Demand Forecast (Statistical Baseline)
                     </h2>
                     <p className="text-xs text-charcoal-600 dark:text-sage-300">
                       Illustrative predictions trained on fictional simulated data — not real-world forecasts.
@@ -610,6 +613,10 @@ export default function AdminPortal() {
                   Save Versioned Demo Policy
                 </button>
               </form>
+            )}
+
+            {tab === 'referrals' && (
+              <HealthcareReferralManager userRole="government_admin" />
             )}
 
             {tab === 'audit' && (

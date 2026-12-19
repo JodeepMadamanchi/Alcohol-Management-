@@ -83,7 +83,7 @@ const PORTALS = [
 
 const AI_MODULES = [
   {
-    tag: 'Trained ML · IsolationForest',
+    tag: 'Pure-JS ML · Isolation Forest',
     title: 'Unusual Purchase Detection',
     description:
       'Evaluates purchase size, amount, hour, weekend context, and ratio vs. recent average to surface statistical outliers with plain-English deviations.',
@@ -104,10 +104,10 @@ const AI_MODULES = [
     icon: Activity,
   },
   {
-    tag: 'Trained ML · RandomForest',
+    tag: 'Statistical Baseline · Pure JS',
     title: 'Area Demand Forecasting',
     description:
-      'Predicts 14-day daily units per Bengaluru zone using lag and weekend features, reporting holdout MAE/RMSE backtest metrics on simulated data.',
+      'Blends day-of-week averages with trailing 7-day rolling and lag values per Bengaluru zone, reporting holdout MAE/RMSE backtest metrics on simulated data.',
     icon: TrendingUp,
   },
 ];
@@ -176,7 +176,7 @@ export default function LandingPage() {
       <header className="sticky top-0 z-40 border-b border-sage-200/70 bg-cream-100/85 backdrop-blur-md dark:border-charcoal-800 dark:bg-charcoal-950/85">
         <div className="mx-auto flex max-w-7xl items-center justify-between px-5 py-3.5 sm:px-8">
           <Link to="/" className="focus:outline-none">
-            <BrandMark />
+            <BrandMark size="header" />
           </Link>
 
           <nav className="hidden items-center gap-7 text-sm font-medium text-charcoal-600 dark:text-sage-200/85 md:flex">
@@ -327,7 +327,7 @@ export default function LandingPage() {
             Four focused portals, one verifiable backend.
           </h2>
           <p className="mt-3 text-base text-charcoal-600 dark:text-sage-200/80">
-            Every permission is enforced server-side with FastAPI and JWT role verification — never
+            Every permission is enforced server-side with Express and JWT role verification — never
             just hidden buttons in the interface.
           </p>
         </div>
@@ -406,8 +406,8 @@ export default function LandingPage() {
                   </div>
                 </div>
                 <div className="mt-4 rounded-xl bg-white/10 p-4 text-xs leading-relaxed opacity-90">
-                  Connected live to FastAPI, SQLite/SQLAlchemy, and explainable Python ML modules
-                  for real hackathon demonstrations.
+                  Connected live to Node.js/Express, an in-memory JavaScript store, and explainable
+                  JavaScript analytics modules for hackathon demonstrations.
                 </div>
               </div>
             </div>

@@ -108,7 +108,13 @@ export function StatCard({ label, value, helper, icon: Icon, accent = false }) {
           />
         )}
       </div>
-      <div className="mt-2.5 text-2xl font-extrabold tracking-tight tabular-nums sm:text-3xl">
+      <div
+        className={`mt-2.5 font-extrabold tracking-tight tabular-nums ${
+          String(value ?? '').length > 10
+            ? 'text-xl sm:text-2xl lg:text-xl xl:text-2xl'
+            : 'text-2xl sm:text-3xl'
+        }`}
+      >
         {value}
       </div>
       {helper && (

@@ -18,58 +18,62 @@ import {
 } from 'recharts';
 import { apiRequest } from '../api/client';
 import { PortalShell } from '../components/layout/PortalShell';
+import { HealthcareDirectoryManager } from '../components/support/HealthcareDirectoryManager';
+import { HealthcareReferralManager } from '../components/support/HealthcareReferralManager';
 import {
   EmptyState,
   ErrorBanner,
   LoadingState,
   StatCard,
-  StatusBadge,
 } from '../components/ui/StateViews';
+import { useAuth } from '../context/AuthContext';
 
 const NAV_ITEMS = [
   { id: 'overview', label: 'Aggregated Trends', icon: LayoutDashboard },
   { id: 'areas', label: 'Area Cohorts', icon: MapPin },
   { id: 'planning', label: 'Demand Planning', icon: TrendingUp },
-  { id: 'referrals', label: 'Voluntary Referrals', icon: HeartHandshake },
+  { id: 'referrals', label: 'Referral Management', icon: HeartHandshake },
   { id: 'resources', label: 'Support Directory', icon: BarChart3 },
 ];
 
 export default function HealthcarePortal() {
+  const { user } = useAuth();
+  const isHealthcare = user?.role === 'healthcare';
   const [tab, setTab] = useState('overview');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [dirRefreshKey, setDirRefreshKey] = useState(0);
 
   const [trends, setTrends] = useState(null);
   const [areasRes, setAreasRes] = useState({ areas: [], min_cohort_size: 5, privacy_note: '' });
   const [planning, setPlanning] = useState([]);
-  const [referrals, setReferrals] = useState([]);
-  const [resources, setResources] = useState([]);
 
-  const loadAll = useCallback(async () => {
-    setLoading(true);
+  const loadAll = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true);
     setError('');
     try {
-      const [tr, ar, pl, rf, rs] = await Promise.all([
+      const [tr, ar, pl] = await Promise.all([
         apiRequest('/api/healthcare/trends'),
         apiRequest('/api/healthcare/areas'),
         apiRequest('/api/healthcare/demand-planning'),
-        apiRequest('/api/healthcare/referrals'),
-        apiRequest('/api/healthcare/resources'),
       ]);
       setTrends(tr);
       setAreasRes(ar);
       setPlanning(pl.planning || []);
-      setReferrals(rf.referrals_summary || []);
-      setResources(rs.resources || []);
     } catch (err) {
       setError(err.message || 'Could not load healthcare analytics.');
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, []);
 
   useEffect(() => {
     loadAll();
+  }, [loadAll]);
+
+  const handleDemoReset = useCallback(() => {
+    setDirRefreshKey((k) => k + 1);
+    loadAll(true);
   }, [loadAll]);
 
   return (
@@ -84,13 +88,16 @@ export default function HealthcarePortal() {
         <div className="flex items-start gap-2.5 rounded-2xl border border-forest-600/30 bg-sage-50 px-4 py-3 text-xs font-medium text-forest-900 dark:border-forest-500/40 dark:bg-forest-900/30 dark:text-sage-100">
           <EyeOff className="mt-0.5 h-4 w-4 shrink-0 text-forest-700 dark:text-marigold-300" />
           <span>
-            <strong>Privacy Enforced Server-Side:</strong> Healthcare accounts cannot access
-            individual citizen IDs, names, or purchase histories. Any cohort with fewer than{' '}
-            <strong>{areasRes.min_cohort_size}</strong> distinct citizens is suppressed.
+            <strong>Privacy Enforced Server-Side:</strong>{' '}
+            {isHealthcare
+              ? 'Healthcare accounts cannot access individual citizen IDs, names, or purchase histories.'
+              : 'Government admin access here is strictly aggregate-only and read-only — no individual referrals, contacts, timelines, or feedback messages.'}{' '}
+            Any purchase cohort with fewer than <strong>{areasRes.min_cohort_size}</strong> distinct
+            citizens is suppressed.
           </span>
         </div>
 
-        <ErrorBanner message={error} onRetry={loadAll} />
+        <ErrorBanner message={error} onRetry={() => loadAll(false)} />
 
         {loading ? (
           <LoadingState />
@@ -118,9 +125,21 @@ export default function HealthcarePortal() {
                     helper="Anonymised counts only"
                   />
                   <StatCard
-                    label="Anonymous Referrals"
-                    value={trends.summary.anonymous_referrals}
-                    helper="No linked citizen IDs"
+                    label="Referral Requests"
+                    value={
+                      trends.summary.total_referral_requests_suppressed ||
+                      trends.summary.total_referral_requests === null
+                        ? 'Suppressed'
+                        : trends.summary.total_referral_requests
+                    }
+                    helper={
+                      trends.summary.anonymous_referrals_suppressed ||
+                      trends.summary.confidential_referrals_suppressed ||
+                      trends.summary.anonymous_referrals === null ||
+                      trends.summary.confidential_referrals === null
+                        ? `Mode split suppressed (< ${trends.summary.min_referral_threshold ?? 5} requests; not distinct citizens)`
+                        : `${trends.summary.anonymous_referrals} anon · ${trends.summary.confidential_referrals} conf (not distinct citizens)`
+                    }
                     icon={HeartHandshake}
                   />
                 </div>
@@ -215,60 +234,17 @@ export default function HealthcarePortal() {
             )}
 
             {tab === 'referrals' && (
-              <>
-                {referrals.length === 0 ? (
-                  <EmptyState title="No anonymous referrals recorded" />
-                ) : (
-                  <div className="civic-card overflow-x-auto">
-                    <table className="w-full min-w-[600px] text-left text-sm">
-                      <thead className="border-b border-sage-200 bg-sage-50/70 text-[11px] uppercase tracking-wider text-charcoal-600 dark:border-charcoal-700 dark:bg-charcoal-900 dark:text-sage-300">
-                        <tr>
-                          <th className="px-4 py-3">District</th>
-                          <th className="px-4 py-3">Zone</th>
-                          <th className="px-4 py-3">Age Band</th>
-                          <th className="px-4 py-3">Status</th>
-                          <th className="px-4 py-3">Count</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-sage-200/70 dark:divide-charcoal-700">
-                        {referrals.map((r, idx) => (
-                          <tr key={`${r.zone}-${r.age_band}-${r.status}-${idx}`}>
-                            <td className="px-4 py-3 text-xs">{r.district}</td>
-                            <td className="px-4 py-3 text-xs font-medium">{r.zone}</td>
-                            <td className="px-4 py-3 text-xs">{r.age_band}</td>
-                            <td className="px-4 py-3">
-                              <StatusBadge value={r.status} />
-                            </td>
-                            <td className="px-4 py-3 text-xs font-bold tabular-nums">{r.count}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                )}
-              </>
+              <HealthcareReferralManager
+                userRole={user?.role}
+                onDemoReset={handleDemoReset}
+              />
             )}
 
             {tab === 'resources' && (
-              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                {resources.map((res) => (
-                  <div key={res.id} className="civic-card p-5">
-                    <div className="civic-pill text-[10px] capitalize">{res.category}</div>
-                    <h3 className="mt-3 text-base font-bold text-forest-900 dark:text-cream-50">
-                      {res.title}
-                    </h3>
-                    <p className="mt-1.5 text-xs text-charcoal-600 dark:text-sage-200/85">
-                      {res.description}
-                    </p>
-                    <div className="mt-3 text-xs font-semibold text-forest-700 dark:text-marigold-300">
-                      {res.district}
-                    </div>
-                    <div className="mt-1 text-[11px] text-charcoal-600 dark:text-sage-300">
-                      {res.contact_info}
-                    </div>
-                  </div>
-                ))}
-              </div>
+              <HealthcareDirectoryManager
+                userRole={user?.role}
+                refreshKey={dirRefreshKey}
+              />
             )}
           </>
         )}

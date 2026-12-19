@@ -28,13 +28,14 @@ import {
   StatusBadge,
   SuccessBanner,
 } from '../components/ui/StateViews';
+import { CitizenSupportSection } from '../components/support/CitizenSupportSection';
 
 const NAV_ITEMS = [
   { id: 'overview', label: 'Overview', icon: LayoutDashboard },
   { id: 'history', label: '30-Day History', icon: History },
   { id: 'alerts', label: 'Alerts & Disputes', icon: AlertTriangle },
   { id: 'limits', label: 'Voluntary Limits', icon: SlidersHorizontal },
-  { id: 'support', label: 'Optional Support', icon: HeartHandshake },
+  { id: 'support', label: 'Support & Referrals', icon: HeartHandshake },
   { id: 'notifications', label: 'Notifications', icon: Bell },
   { id: 'privacy', label: 'Privacy', icon: ShieldCheck },
 ];
@@ -172,20 +173,6 @@ export default function CitizenPortal() {
     }
   };
 
-  const handleAnonymousReferral = async (resourceId) => {
-    setError('');
-    setSuccess('');
-    try {
-      const res = await apiRequest('/api/citizen/support/referral', {
-        method: 'POST',
-        body: JSON.stringify({ resource_id: resourceId }),
-      });
-      setSuccess(`Anonymous referral logged (${res.referral_code}). Not linked to your purchase history.`);
-    } catch (err) {
-      setError(err.message);
-    }
-  };
-
   const allowanceChart = dashboard
     ? [
         {
@@ -250,7 +237,7 @@ export default function CitizenPortal() {
                   />
                   <StatCard
                     label="30-Day Purchases"
-                    value={dashboard.counts.transactions_30d}
+                    value={`${dashboard.counts.transactions_30d} ${dashboard.counts.transactions_30d === 1 ? 'transaction' : 'transactions'}`}
                     helper={`${dashboard.counts.open_disputes} open dispute(s)`}
                     icon={History}
                   />
@@ -318,6 +305,18 @@ export default function CitizenPortal() {
                         </div>
                       </div>
                     </div>
+                    <div className="mt-3 rounded-xl border border-sage-200 bg-cream-50 px-3 py-2 text-xs text-charcoal-700 tabular-nums dark:border-charcoal-700 dark:bg-charcoal-900 dark:text-sage-200">
+                      Available to purchase now:{' '}
+                      <strong className="text-forest-900 dark:text-cream-50">
+                        {Math.min(
+                          dashboard.usage.daily_remaining_units,
+                          dashboard.usage.weekly_remaining_units,
+                          dashboard.usage.monthly_remaining_units
+                        )}{' '}
+                        u
+                      </strong>{' '}
+                      (lowest remaining allowance)
+                    </div>
                     <button
                       type="button"
                       onClick={() => setTab('limits')}
@@ -338,7 +337,7 @@ export default function CitizenPortal() {
                       30-Day Purchase History
                     </h2>
                     <p className="text-xs text-charcoal-600 dark:text-sage-300">
-                      Click any row to view details or challenge a transaction.
+                      {transactions.length} {transactions.length === 1 ? 'transaction' : 'transactions'} recorded · Click any row to view details or challenge a transaction.
                     </p>
                   </div>
                 </div>
@@ -591,55 +590,11 @@ export default function CitizenPortal() {
               </form>
             )}
 
-            {tab === 'support' && supportData && (
-              <div className="space-y-5">
-                {supportData.early_warning && (
-                  <div className="civic-card border-marigold-400/50 bg-marigold-300/15 p-5">
-                    <div className="text-xs font-bold uppercase tracking-wider text-marigold-600 dark:text-marigold-300">
-                      Optional Wellness Notice · Non-Diagnostic
-                    </div>
-                    <p className="mt-1.5 text-sm font-medium">{supportData.early_warning.summary}</p>
-                  </div>
-                )}
-
-                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                  {(supportData.recommendations || []).length === 0 ? (
-                    <EmptyState
-                      title="Support prompts paused"
-                      description="Enable voluntary support tips in the Privacy tab whenever you want."
-                    />
-                  ) : (
-                    supportData.recommendations.map((res) => (
-                      <div key={res.resource_id} className="civic-card flex flex-col justify-between p-5">
-                        <div>
-                          <div className="civic-pill text-[10px] capitalize">{res.category}</div>
-                          <h3 className="mt-3 text-base font-bold text-forest-900 dark:text-cream-50">
-                            {res.title}
-                          </h3>
-                          <p className="mt-1.5 text-xs text-charcoal-600 dark:text-sage-200/85">
-                            {res.description}
-                          </p>
-                          <p className="mt-3 rounded-lg bg-sage-50 p-2.5 text-[11px] text-forest-800 dark:bg-charcoal-900 dark:text-sage-200">
-                            <strong>Why shown:</strong> {res.why_shown}
-                          </p>
-                        </div>
-                        <div className="mt-4">
-                          <div className="mb-2 text-[11px] font-medium text-charcoal-600 dark:text-sage-300">
-                            {res.contact_info}
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => handleAnonymousReferral(res.resource_id)}
-                            className="btn-secondary w-full py-2 text-xs"
-                          >
-                            Request Anonymous Referral
-                          </button>
-                        </div>
-                      </div>
-                    ))
-                  )}
-                </div>
-              </div>
+            {tab === 'support' && (
+              <CitizenSupportSection
+                supportData={supportData}
+                onOpenPrivacy={() => setTab('privacy')}
+              />
             )}
 
             {tab === 'notifications' && (

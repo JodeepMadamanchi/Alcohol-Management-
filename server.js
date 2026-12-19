@@ -11,12 +11,34 @@ const __dirname = path.dirname(__filename);
 const FRONTEND_DIR = path.resolve(__dirname, 'frontend');
 const DIST_DIR = path.resolve(FRONTEND_DIR, 'dist');
 
+function parseTrustProxy(raw) {
+  const val = String(raw ?? '').trim();
+  if (!val || val === 'false' || val === '0' || val.toLowerCase() === 'true') {
+    // Default false: do not blindly trust arbitrary X-Forwarded-For headers.
+    return false;
+  }
+  if (/^\d+$/.test(val)) {
+    const hops = Number(val);
+    return hops > 0 ? hops : false;
+  }
+  const allowedPresets = new Set(['loopback', 'linklocal', 'uniquelocal']);
+  const entries = val
+    .split(',')
+    .map((entry) => entry.trim())
+    .filter(Boolean);
+  if (entries.length === 1 && allowedPresets.has(entries[0].toLowerCase())) {
+    return entries[0].toLowerCase();
+  }
+  return entries.length > 0 ? entries : false;
+}
+
 async function startServer() {
   const port = Number(process.env.PORT) || 3000;
   const host = '0.0.0.0';
   const isProd = process.env.NODE_ENV === 'production';
 
   const app = express();
+  app.set('trust proxy', parseTrustProxy(process.env.TRUST_PROXY));
   app.use(express.json({ limit: '1mb' }));
 
   const store = createStore();

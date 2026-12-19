@@ -111,7 +111,7 @@ export default function LoginPage() {
       const signedIn = await login(email.trim(), password);
       navigate(ROLE_ROUTES[signedIn.role] || '/', { replace: true });
     } catch (err) {
-      setError(err.message || 'Unable to sign in. Make sure the FastAPI backend is running.');
+      setError(err.message || 'Unable to sign in. Make sure the Express server is running.');
     } finally {
       setSubmitting(false);
     }
@@ -122,7 +122,7 @@ export default function LoginPage() {
     setPassword(acct.demo_password || '');
     setError('');
     if (!acct.demo_password) {
-      setError('Start the FastAPI backend on port 8000 to enable one-click demo sign-in.');
+      setError('Start the Express server on port 3000 to enable one-click demo sign-in.');
       return;
     }
     setSubmitting(true);
@@ -130,7 +130,7 @@ export default function LoginPage() {
       const signedIn = await login(acct.email, acct.demo_password);
       navigate(ROLE_ROUTES[signedIn.role] || '/', { replace: true });
     } catch (err) {
-      setError(err.message || 'Unable to sign in. Make sure the FastAPI backend is running.');
+      setError(err.message || 'Unable to sign in. Make sure the Express server is running.');
     } finally {
       setSubmitting(false);
     }
@@ -179,8 +179,8 @@ export default function LoginPage() {
             <div className="mt-4 flex items-start gap-2.5 rounded-xl border border-marigold-400/50 bg-marigold-300/15 p-3 text-xs text-forest-900 dark:text-marigold-300">
               <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
               <span>
-                Backend API appears offline on port 8000. Start Uvicorn inside <code>backend/</code>{' '}
-                to sign in with live data.
+                Backend API appears offline on port 3000. Run <code>npm run dev</code> from the
+                project root to sign in with live data.
               </span>
             </div>
           )}

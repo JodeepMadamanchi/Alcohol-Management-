@@ -1,16 +1,17 @@
 import React from 'react';
 
-export function BrandMark({ light = false, showLabel = true }) {
+export function BrandMark({ light = false, showLabel = true, size = 'default' }) {
+  const isHeader = size === 'header';
   return (
     <div className="inline-flex items-center gap-2.5 select-none">
       <svg
-        width="34"
-        height="34"
+        width={isHeader ? 39 : 34}
+        height={isHeader ? 39 : 34}
         viewBox="0 0 36 36"
         fill="none"
         xmlns="http://www.w3.org/2000/svg"
         aria-hidden="true"
-        className="shrink-0"
+        className={isHeader ? 'h-[37px] w-[37px] shrink-0 sm:h-[39px] sm:w-[39px]' : 'shrink-0'}
       >
         <rect
           width="36"
@@ -38,7 +39,7 @@ export function BrandMark({ light = false, showLabel = true }) {
       {showLabel && (
         <div className="flex flex-col leading-none">
           <span
-            className={`text-base font-extrabold tracking-tight ${
+            className={`${isHeader ? 'text-[17px] sm:text-lg' : 'text-base'} font-extrabold tracking-tight ${
               light ? 'text-cream-50' : 'text-forest-900 dark:text-cream-50'
             }`}
           >

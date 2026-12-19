@@ -1,32 +1,36 @@
 # CiviTrack AI/ML & Analytics Methodology (Simulated Prototype)
 
-> **Honest Disclaimer:** All models, rules, metrics, and forecasts in this prototype operate on **fictional, simulated Karnataka/Bengaluru data**. Backtest scores (`MAE`, `RMSE`) measure fit on synthetic demo patterns only — **not** real-world accuracy.
+> **Honest Disclaimer:** All analytics, scoring logic, rules, metrics, and forecasts in this prototype are implemented in **pure JavaScript (`server/ml.js`)** and run in memory on **fictional, simulated Karnataka/Bengaluru data**. There is **no Python runtime, no scikit-learn, no `RandomForestRegressor`, no `joblib` artifacts, and no external AI/LLM API**. Backtest scores (`MAE`, `RMSE`) measure fit on synthetic demo patterns only — **not** real-world accuracy.
 
-## Method Transparency: Trained ML vs. Rules vs. Statistics
+## Method Transparency: In-Memory JS ML vs. Rules vs. Statistics
 
-| Capability | Module | Method Type (`model_type`) | Features / Inputs | Output |
+| Capability | Function (`server/ml.js`) | Actual Method (`model_type` / `model_name`) | Features / Inputs | Output |
 |---|---|---|---|---|
-| **Proxy & Identity Misuse Detection** | `backend/app/ml/proxy_rules.py` | **Deterministic Rule Engine** (`rule_based`) | GPS coordinates (Haversine distance), elapsed minutes, district change, 2-hour transaction velocity | Advisory `AdvisoryRiskFlag` with exact distance, minutes & rule threshold |
-| **Unusual Purchase Detection** | `backend/app/ml/anomaly.py` | **Trained ML Model** (`ml_isolation_forest`) | `total_units`, `total_volume_ml`, `total_amount_inr`, `hour_of_day`, `is_weekend`, `ratio_vs_citizen_avg`, `hours_since_prev_txn` | Normalized score (`0.0–1.0`), plain-English deviations & advisory flag |
-| **Behavioural Pattern Analysis & Early-Warning** | `backend/app/ml/behavior.py` | **Statistical Baseline** (`statistical_baseline`) | 14-day rolling total & frequency vs. prior 60-day baseline, weekend share, weekday spillover | Percent change, pattern tags, optional non-diagnostic wellness notice |
-| **Support Recommendations** | `backend/app/ml/support_recommender.py` | **Deterministic Mapping** | Broad pattern tags + `CitizenProfile.support_prompts_enabled` + district preference | Optional, dismissible support cards with *"Why am I seeing this?"* |
-| **Area-Level Demand Forecasting** | `backend/app/ml/forecasting.py` | **Trained ML Regression** (`rf_demand_regressor_v1`) | `day_of_week`, `is_weekend`, `day_of_month`, `month`, `lag_1`, `lag_7`, `rolling_7d_mean` | 14-day daily predictions + illustrative lower/upper band + holdout MAE/RMSE |
+| **Proxy & Identity Misuse Detection** | `evaluateProxyRules` | **Deterministic Rule Engine** (`rule_based`) | GPS coordinates (Haversine distance), elapsed minutes, district change, 2-hour transaction velocity | Advisory flag with exact distance, minutes & rule threshold (`>= 8.0 km` in `30 min`, cross-district in `120 min`, or `>= 3` txns in `120 min`) |
+| **Unusual Purchase Detection** | `trainAnomalyModel`, `scoreTransactionAnomaly` | **Pure-JS Isolation Forest** (`ml_isolation_forest`) | `total_units`, `total_volume_ml`, `total_amount_inr`, `hour_of_day`, `is_weekend`, `ratio_vs_citizen_avg`, `hours_since_prev_txn` | Normalized score (`0.0–1.0`, flag threshold `>= 0.65`), plain-English deviations & advisory flag (60 trees, max sample `256`, seeded PRNG `42`) |
+| **Behavioural Pattern Analysis & Early-Warning** | `analyzeCitizenBehavior` | **Statistical Baseline** (`statistical_baseline`) | 14-day rolling total & frequency vs. prior 60-day baseline, weekend share, weekday spillover | Percent change, pattern tags, optional non-diagnostic wellness notice (`score >= 0.4`) |
+| **Support Recommendations** | `recommendSupportResources` | **Deterministic Mapping** | Broad pattern tags + `support_prompts_enabled` + district preference (filtered on `/api/citizen/support` to active `Demo Verified` services) | Optional, dismissible support cards with *"Why shown"* explanation |
+| **Area-Level Demand Forecasting** | `trainAndGenerateForecasts` | **Statistical Seasonal Baseline** (internal ID `rf_demand_regressor_v1`; **not** a Random Forest) | Day-of-week training mean (`0.45`), trailing 7-day rolling mean (`0.35`), and 7-day lag (`0.20`) | 14-day daily predictions + `±1.28 * std(residuals)` band (min `0.5`) + holdout MAE/RMSE |
+
+> **Note on `rf_demand_regressor_v1`:** That string is retained as the internal `MODEL_NAME` constant in `server/ml.js` for API response compatibility. The underlying algorithm in `trainAndGenerateForecasts` is a lightweight pure-JavaScript seasonal + rolling/lag weighted average, not a trained tree ensemble.
 
 ## Non-Negotiable Ethics & Privacy Guardrails
 
-1. **No sensitive attributes used as ML features:** Zero income, BPL/APL, caste, religion, Aadhaar, or biometric inputs exist anywhere in training or scoring.
-2. **Human-in-the-loop & non-blocking:** `evaluate_purchase_risk(...)` returns advisory flags only. When passed to `record_transaction(...)`, purchases are **still recorded** (`status = flagged`) with a `RiskAlert(review_status = pending_review)`. No citizen is ever automatically punished or blocked by an ML score.
+1. **No sensitive attributes used as inputs:** Zero income, BPL/APL, caste, religion, Aadhaar, or biometric fields exist anywhere in training or scoring.
+2. **Human-in-the-loop & non-blocking:** `evaluatePurchaseRisk(...)` returns advisory flags only. When passed to `recordTransaction(...)`, eligible purchases are **still recorded** (`status = 'flagged'`) with a `riskAlert` defaulting to `review_status = 'pending_review'`. No citizen is ever automatically punished or blocked by an anomaly or rule score.
 3. **Non-diagnostic framing:** Early-warning notices are informational check-ins offering optional support — never medical diagnoses or labels.
-4. **Opt-in support:** `recommend_support_resources(...)` returns `[]` whenever `support_prompts_enabled` is `False`.
+4. **Opt-in support:** `recommendSupportResources(...)` returns `[]` whenever `support_prompts_enabled` is `false`.
+5. **Strict decoupling:** Support referrals and directory requests are never fed into purchase risk scoring or anomaly detection.
 
-## Model Artifacts
+## Runtime Training & Storage
 
-Trained artifacts are saved locally via `joblib` under `backend/app/ml/artifacts/` (excluded from Git via `.gitignore` so they can be regenerated cleanly from simulated seed data):
-- `isolation_forest_anomaly.joblib`
-- `rf_demand_forecast.joblib`
+- All models/baselines are computed **in memory** inside `server.js` at startup via `trainAllModels(store, 14)` and stored in `store.mlState` / `store.demandForecasts`.
+- No `.joblib`, `.pkl`, or external artifact files are created or read.
+- Government Admin users can recompute forecasts on demand via `POST /api/admin/forecasts/recompute`.
 
 ## Known Real-World Limitations
 
-- **Synthetic data:** Real-world purchasing includes festivals, weather, price shocks, and policy changes not fully captured in simulated demo histories.
+- **Synthetic data:** Real-world purchasing includes festivals, weather, price shocks, and policy changes not captured in simulated demo histories.
 - **Offline / unregulated market:** Digital tracking cannot observe unrecorded cash sales or illicit alcohol.
 - **Physical handoff:** Cross-shop geo-jump rules detect rapid impossible travel, not a person handing a legally purchased bottle to someone else outside a store.
+- **Simplified forecasting:** The weighted day-of-week + rolling/lag baseline is illustrative only and does not model exogenous trends or seasonality shifts.

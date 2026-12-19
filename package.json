@@ -8,7 +8,7 @@
     "build": "vite build --config frontend/vite.config.js",
     "start": "node server.js",
     "preview": "NODE_ENV=production node server.js",
-    "lint": "node --check server.js && node --check server/store.js && node --check server/ml.js && node --check server/policy.js && node --check server/routes.js"
+    "lint": "node --check server.js && node --check server/store.js && node --check server/ml.js && node --check server/policy.js && node --check server/referrals.js && node --check server/routes.js"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",
