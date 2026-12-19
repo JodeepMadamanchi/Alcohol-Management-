@@ -1,1 +1,0 @@
-"""Role-scoped FastAPI routers."""

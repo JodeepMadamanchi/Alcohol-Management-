@@ -1,1 +1,0 @@
-"""CiviTrack backend application package."""
