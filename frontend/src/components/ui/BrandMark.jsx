@@ -1,6 +1,11 @@
 import React from 'react';
 
-export function BrandMark({ light = false, showLabel = true, size = 'default' }) {
+export function BrandMark({
+  light = false,
+  showLabel = true,
+  size = 'default',
+  subtitle = 'Civic Prototype',
+}) {
   const isHeader = size === 'header';
   return (
     <div className="inline-flex items-center gap-2.5 select-none">
@@ -50,7 +55,7 @@ export function BrandMark({ light = false, showLabel = true, size = 'default' })
               light ? 'text-sage-200/80' : 'text-forest-600/80 dark:text-sage-300/75'
             }`}
           >
-            Civic Prototype
+            {subtitle}
           </span>
         </div>
       )}
