@@ -149,7 +149,7 @@ export function clearAllSavedCredentials() {
 
 export function downloadReceiptFile(receipt) {
   const lines = [
-    'CiviTrack — Fictional Hackathon Prototype',
+    'CiviTrack — Civic Regulation & Support Platform',
     'Support Referral Tracking Receipt (Simulated Demo Data)',
     '-------------------------------------------------------',
     `Referral Code   : ${receipt.referral_code}`,

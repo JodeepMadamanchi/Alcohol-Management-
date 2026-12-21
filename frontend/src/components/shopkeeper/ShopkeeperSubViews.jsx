@@ -438,7 +438,7 @@ export function ShopkeeperPrivacyStatusView({ counters }) {
     {
       title: '1. Karnataka 21+ Policy Enforcement',
       icon: Landmark,
-      body: 'This outlet terminal is locked to Karnataka Excise Rule 10(1)(e), Licence Rules 1967 — minimum legal age 21+ (illustrative hackathon demo). Under-21 credentials are blocked immediately before Step 2 or quota lookup.',
+      body: 'This outlet terminal is locked to Karnataka Excise Rule 10(1)(e), Licence Rules 1967 — minimum legal age 21+ (illustrative demo). Under-21 credentials are blocked immediately before Step 2 or quota lookup.',
     },
     {
       title: '2. Zero-Storage Offline Verification',
@@ -513,7 +513,7 @@ export function ShopkeeperPrivacyStatusView({ counters }) {
       <div className="flex items-start gap-2.5 rounded-2xl border border-[#E5E3DA] bg-white p-4 text-xs text-charcoal-600 dark:border-charcoal-700 dark:bg-charcoal-900 dark:text-sage-300">
         <ClipboardList className="mt-0.5 h-4 w-4 shrink-0 text-[#0B3423] dark:text-marigold-300" />
         <span>
-          Prototype notice: This screen demonstrates selective-disclosure OVSE verification concepts with simulated hackathon data. No connection exists to UIDAI, DigiLocker, or any government server.
+          Prototype notice: This screen demonstrates selective-disclosure OVSE verification concepts with simulated demo data. No connection exists to UIDAI, DigiLocker, or any government server.
         </span>
       </div>
     </div>

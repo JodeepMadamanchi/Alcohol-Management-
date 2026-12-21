@@ -7,11 +7,11 @@ const LANG_KEY = 'civitrack_lang';
 const TRANSLATIONS: Record<string, { en: string; kn: string }> = {
   // Global chrome & portals
   'app.demoBanner': {
-    en: 'Simulated hackathon demo data only · No real Aadhaar or government integration · Limits are illustrative demo policy settings',
-    kn: 'ಸಿಮ್ಯುಲೇಟೆಡ್ ಹ್ಯಾಕಥಾನ್ ಡೆಮೊ ಡೇಟಾ ಮಾತ್ರ · ಯಾವುದೇ ನಿಜವಾದ ಆಧಾರ್ ಅಥವಾ ಸರ್ಕಾರಿ ಸಂಪರ್ಕವಿಲ್ಲ · ಮಿತಿಗಳು ಮಾದರಿ ನೀತಿಗಳಾಗಿವೆ',
+    en: 'Simulated demo data only · No real Aadhaar or government integration · Limits are illustrative demo policy settings',
+    kn: 'ಸಿಮ್ಯುಲೇಟೆಡ್ ಡೆಮೊ ಡೇಟಾ ಮಾತ್ರ · ಯಾವುದೇ ನಿಜವಾದ ಆಧಾರ್ ಅಥವಾ ಸರ್ಕಾರಿ ಸಂಪರ್ಕವಿಲ್ಲ · ಮಿತಿಗಳು ಮಾದರಿ ನೀತಿಗಳಾಗಿವೆ',
   },
   'app.shopkeeperBanner': {
-    en: 'Simulated hackathon demo data only · Mock Aadhaar App Offline QR (OVSE) & Secure QR verification · Zero biometric or ID data stored',
+    en: 'Simulated demo data only · Mock Aadhaar App Offline QR (OVSE) & Secure QR verification · Zero biometric or ID data stored',
     kn: 'ಸಿಮ್ಯುಲೇಟೆಡ್ ಡೆಮೊ ಡೇಟಾ ಮಾತ್ರ · ನಕಲಿ ಆಧಾರ್ ಆಪ್ ಆಫ್‌ಲೈನ್ QR ಮತ್ತು ಸೆಕ್ಯೂರ್ QR ಪರಿಶೀಲನೆ · ಯಾವುದೇ ಬಯೋಮೆಟ್ರಿಕ್ ಅಥವಾ ID ಸಂಗ್ರಹವಿಲ್ಲ',
   },
   'app.exciseBanner': {
@@ -147,8 +147,8 @@ const TRANSLATIONS: Record<string, { en: string; kn: string }> = {
   'landing.nav.launchDemo': { en: 'Launch Demo', kn: 'ಡೆಮೊ ಪ್ರಾರಂಭಿಸಿ' },
 
   'landing.hero.badge': {
-    en: 'Simulated Hackathon Prototype · Bengaluru & Karnataka',
-    kn: 'ಸಿಮ್ಯುಲೇಟೆಡ್ ಹ್ಯಾಕಥಾನ್ ಮೂಲಮಾದರಿ · ಬೆಂಗಳೂರು ಮತ್ತು ಕರ್ನಾಟಕ',
+    en: 'Civic Regulation & Support Platform · Bengaluru & Karnataka',
+    kn: 'ನಾಗರಿಕ ನಿಯಂತ್ರಣ ಮತ್ತು ಬೆಂಬಲ ವೇದಿಕೆ · ಬೆಂಗಳೂರು ಮತ್ತು ಕರ್ನಾಟಕ',
   },
   'landing.hero.titleBefore': {
     en: 'Responsible regulation, built for ',
@@ -215,8 +215,8 @@ const TRANSLATIONS: Record<string, { en: string; kn: string }> = {
   'landing.portals.roleScope': { en: 'Role Scope', kn: 'ಪಾತ್ರದ ವ್ಯಾಪ್ತಿ' },
   'landing.portals.accessCheck': { en: 'Access Check', kn: 'ಪ್ರವೇಶ ಪರಿಶೀಲನೆ' },
   'landing.portals.stackNote': {
-    en: 'Connected live to Node.js/Express, an in-memory JavaScript store, and explainable JavaScript analytics modules for hackathon demonstrations.',
-    kn: 'ಹ್ಯಾಕಥಾನ್ ಪ್ರದರ್ಶನಗಳಿಗಾಗಿ Node.js/Express, ಇನ್-ಮೆಮೊರಿ JavaScript ಸ್ಟೋರ್ ಮತ್ತು ವಿವರಿಸಬಹುದಾದ JavaScript ವಿಶ್ಲೇಷಣಾ ಮಾಡ್ಯೂಲ್‌ಗಳಿಗೆ ಲೈವ್ ಆಗಿ ಸಂಪರ್ಕಿಸಲಾಗಿದೆ.',
+    en: 'Connected live to Node.js/Express, an in-memory JavaScript store, and explainable JavaScript analytics modules for demonstration.',
+    kn: 'ಪ್ರದರ್ಶನಕ್ಕಾಗಿ Node.js/Express, ಇನ್-ಮೆಮೊರಿ JavaScript ಸ್ಟೋರ್ ಮತ್ತು ವಿವರಿಸಬಹುದಾದ JavaScript ವಿಶ್ಲೇಷಣಾ ಮಾಡ್ಯೂಲ್‌ಗಳಿಗೆ ಲೈವ್ ಆಗಿ ಸಂಪರ್ಕಿಸಲಾಗಿದೆ.',
   },
 
   'landing.portal.citizen.label': { en: 'Citizen', kn: 'ನಾಗರಿಕ' },
@@ -452,8 +452,8 @@ const TRANSLATIONS: Record<string, { en: string; kn: string }> = {
     kn: 'CiviTrack ನಿಜವಾದ ಆಧಾರ್ ಅಥವಾ ಸರ್ಕಾರಿ ಡೇಟಾಬೇಸ್‌ಗಳಿಗೆ ಸಂಪರ್ಕ ಹೊಂದಿದೆಯೇ?',
   },
   'landing.faq.a1': {
-    en: 'No. CiviTrack is a completely fictional, simulated hackathon prototype. All identities, masked references, shops, maps, statistics, and forecasts are synthetic demo data.',
-    kn: 'ಇಲ್ಲ. CiviTrack ಸಂಪೂರ್ಣವಾಗಿ ಕಾಲ್ಪನಿಕ, ಸಿಮ್ಯುಲೇಟೆಡ್ ಹ್ಯಾಕಥಾನ್ ಮೂಲಮಾದರಿಯಾಗಿದೆ. ಎಲ್ಲಾ ಗುರುತುಗಳು, ಮರೆಮಾಡಿದ ಉಲ್ಲೇಖಗಳು, ಅಂಗಡಿಗಳು, ನಕ್ಷೆಗಳು, ಅಂಕಿಅಂಶಗಳು ಮತ್ತು ಮುನ್ಸೂಚನೆಗಳು ಕೃತಕ ಡೆಮೊ ಡೇಟಾವಾಗಿವೆ.',
+    en: 'No. CiviTrack is a completely fictional, simulated demo platform. All identities, masked references, shops, maps, statistics, and forecasts are synthetic demo data.',
+    kn: 'ಇಲ್ಲ. CiviTrack ಸಂಪೂರ್ಣವಾಗಿ ಕಾಲ್ಪನಿಕ, ಸಿಮ್ಯುಲೇಟೆಡ್ ಡೆಮೊ ವೇದಿಕೆಯಾಗಿದೆ. ಎಲ್ಲಾ ಗುರುತುಗಳು, ಮರೆಮಾಡಿದ ಉಲ್ಲೇಖಗಳು, ಅಂಗಡಿಗಳು, ನಕ್ಷೆಗಳು, ಅಂಕಿಅಂಶಗಳು ಮತ್ತು ಮುನ್ಸೂಚನೆಗಳು ಕೃತಕ ಡೆಮೊ ಡೇಟಾವಾಗಿವೆ.',
   },
   'landing.faq.q2': {
     en: 'Can an AI score automatically block or punish a citizen?',
@@ -481,8 +481,8 @@ const TRANSLATIONS: Record<string, { en: string; kn: string }> = {
   },
 
   'landing.footer.description': {
-    en: 'Hackathon prototype using fictional simulated Karnataka / Bengaluru data. Never stores real Aadhaar numbers or biometrics, and makes no claim of government or UIDAI integration.',
-    kn: 'ಕಾಲ್ಪನಿಕ ಸಿಮ್ಯುಲೇಟೆಡ್ ಕರ್ನಾಟಕ / ಬೆಂಗಳೂರು ಡೇಟಾವನ್ನು ಬಳಸುವ ಹ್ಯಾಕಥಾನ್ ಮೂಲಮಾದರಿ. ನಿಜವಾದ ಆಧಾರ್ ಸಂಖ್ಯೆಗಳು ಅಥವಾ ಬಯೋಮೆಟ್ರಿಕ್ಸ್ ಅನ್ನು ಎಂದಿಗೂ ಸಂಗ್ರಹಿಸುವುದಿಲ್ಲ ಮತ್ತು ಸರ್ಕಾರಿ ಅಥವಾ UIDAI ಸಂಪರ್ಕದ ಯಾವುದೇ ಹಕ್ಕು ಮಂಡಿಸುವುದಿಲ್ಲ.',
+    en: 'Civic Regulation & Support Platform using fictional simulated Karnataka / Bengaluru data. Never stores real Aadhaar numbers or biometrics, and makes no claim of government or UIDAI integration.',
+    kn: 'ಕಾಲ್ಪನಿಕ ಸಿಮ್ಯುಲೇಟೆಡ್ ಕರ್ನಾಟಕ / ಬೆಂಗಳೂರು ಡೇಟಾವನ್ನು ಬಳಸುವ ನಾಗರಿಕ ನಿಯಂತ್ರಣ ಮತ್ತು ಬೆಂಬಲ ವೇದಿಕೆ. ನಿಜವಾದ ಆಧಾರ್ ಸಂಖ್ಯೆಗಳು ಅಥವಾ ಬಯೋಮೆಟ್ರಿಕ್ಸ್ ಅನ್ನು ಎಂದಿಗೂ ಸಂಗ್ರಹಿಸುವುದಿಲ್ಲ ಮತ್ತು ಸರ್ಕಾರಿ ಅಥವಾ UIDAI ಸಂಪರ್ಕದ ಯಾವುದೇ ಹಕ್ಕು ಮಂಡಿಸುವುದಿಲ್ಲ.',
   },
   'landing.footer.portals': { en: 'Portals', kn: 'ಪೋರ್ಟಲ್‌ಗಳು' },
   'landing.footer.aiMl': { en: 'AI & ML', kn: 'AI ಮತ್ತು ML' },

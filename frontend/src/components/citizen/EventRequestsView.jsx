@@ -368,7 +368,7 @@ export function EventRequestsView({ currentDailyCap = 6.0, onSubmitted }) {
         <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#0B3423] dark:text-marigold-300" />
         <span>
           <strong>Temporary 1-Day Event Allowance</strong> · Requires exact proof &amp; human review.
-          Your permanent daily/weekly/monthly caps stay unchanged. (Simulated hackathon demo — real
+          Your permanent daily/weekly/monthly caps stay unchanged. (Simulated demo — real
           event permits require state excise rules.)
         </span>
       </div>

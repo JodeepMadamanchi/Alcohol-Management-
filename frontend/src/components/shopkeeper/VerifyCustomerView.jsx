@@ -564,7 +564,7 @@ export function VerifyCustomerView({
           Verify legal age (21+) offline with zero server storage of photos or ID numbers. Supports Aadhaar App QR and no-phone backups.
         </p>
         <p className="mt-1 text-[11px] font-medium text-charcoal-500 dark:text-sage-300/75">
-          Karnataka Excise Rule · Minimum Legal Age: 21+ (Rule 10(1)(e), Licence Rules 1967) · Illustrative hackathon demo.
+          Karnataka Excise Rule · Minimum Legal Age: 21+ (Rule 10(1)(e), Licence Rules 1967) · Illustrative demo.
         </p>
       </div>
 
