@@ -333,7 +333,7 @@ export function scoreTransactionAnomaly(store, { citizenProfileId, totalUnits, t
     const bs = bundle.baselineStats;
     if (features.total_units >= Math.max(bs.total_units.p95, bs.total_units.mean * 1.6)) {
       factors.push(
-        `Purchase size (${features.total_units.toFixed(2)} units) is well above the simulated average (${bs.total_units.mean.toFixed(2)} units).`
+        `Purchase size (${Math.round(features.total_units * 30)} ml eq.) is well above the simulated average (${Math.round(bs.total_units.mean * 30)} ml eq.).`
       );
     }
     if (features.ratio_vs_citizen_avg >= 1.8) {
@@ -445,7 +445,7 @@ export function analyzeCitizenBehavior(store, { citizenProfileId, referenceTime 
   if (patternTags.includes('upward_trend')) {
     score += 0.4;
     factors.push(
-      `Recent 14-day total (${recentUnits.toFixed(2)} units) is higher than the prior 60-day 14-day average (${baseline14dAvg.toFixed(2)} units).`
+      `Recent 14-day total (${Math.round(recentUnits * 30)} ml eq.) is higher than the prior 60-day 14-day average (${Math.round(baseline14dAvg * 30)} ml eq.).`
     );
   }
   if (patternTags.includes('frequent_recent_visits')) {

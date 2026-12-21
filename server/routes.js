@@ -277,6 +277,13 @@ export function createApiRouter(store) {
     const profile = getCitizenProfile(req.user);
     if (!profile) return res.status(404).json({ detail: 'Citizen profile not found.' });
     const shopById = new Map(store.shops.map((s) => [s.id, s]));
+    const prodById = new Map(store.products.map((p) => [p.id, p]));
+    const itemsByTxn = new Map();
+    for (const it of store.transactionItems) {
+      if (!itemsByTxn.has(it.transaction_id)) itemsByTxn.set(it.transaction_id, []);
+      const p = prodById.get(it.product_id);
+      if (p) itemsByTxn.get(it.transaction_id).push(`${it.quantity > 1 ? `${it.quantity} × ` : ''}${p.name}`);
+    }
     const cutoff = Date.now() - 30 * 86400 * 1000;
     const transactions = store.transactions
       .filter((t) => t.citizen_profile_id === profile.id && new Date(t.occurred_at).getTime() >= cutoff)
@@ -294,6 +301,8 @@ export function createApiRouter(store) {
         flag_reason: t.flag_reason,
         occurred_at: t.occurred_at,
         is_simulated: t.is_simulated,
+        ...(t.pack_label ? { pack_label: t.pack_label } : {}),
+        ...(itemsByTxn.get(t.id)?.length ? { items_summary: itemsByTxn.get(t.id).join(', ') } : {}),
       }));
     return res.json({ window_days: 30, transactions, is_simulated: true });
   });
@@ -1398,6 +1407,13 @@ export function createApiRouter(store) {
     }
     const shopById = new Map(store.shops.map((s) => [s.id, s]));
     const citizenById = new Map(store.citizenProfiles.map((c) => [c.id, c]));
+    const prodById = new Map(store.products.map((p) => [p.id, p]));
+    const itemsByTxn = new Map();
+    for (const it of store.transactionItems) {
+      if (!itemsByTxn.has(it.transaction_id)) itemsByTxn.set(it.transaction_id, []);
+      const p = prodById.get(it.product_id);
+      if (p) itemsByTxn.get(it.transaction_id).push(`${it.quantity > 1 ? `${it.quantity} × ` : ''}${p.name}`);
+    }
     const transactions = store.transactions
       .filter((t) => (!statusFilter ? true : t.status === statusFilter))
       .sort((a, b) => new Date(b.occurred_at).getTime() - new Date(a.occurred_at).getTime())
@@ -1409,12 +1425,15 @@ export function createApiRouter(store) {
         shop_name: shopById.get(t.shop_id)?.name || 'Unknown Shop',
         district: t.district,
         zone: t.zone,
+        total_volume_ml: t.total_volume_ml,
         total_units: t.total_units,
         total_amount_inr: t.total_amount_inr,
         status: t.status,
         flag_reason: t.flag_reason,
         occurred_at: t.occurred_at,
         is_simulated: t.is_simulated,
+        ...(t.pack_label ? { pack_label: t.pack_label } : {}),
+        ...(itemsByTxn.get(t.id)?.length ? { items_summary: itemsByTxn.get(t.id).join(', ') } : {}),
       }));
     return res.json({ transactions });
   });

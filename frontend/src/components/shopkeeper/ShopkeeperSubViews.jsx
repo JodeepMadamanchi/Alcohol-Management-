@@ -14,6 +14,7 @@ import {
   Smartphone,
   Trash2,
 } from 'lucide-react';
+import { formatMl, formatMlRaw } from '../../utils/volumeDisplay';
 
 function MethodBadge({ method }) {
   const map = {
@@ -279,12 +280,12 @@ export function ShopkeeperDashboardView({ summary, quota, onNavigateVerify, onRe
             <span className="font-mono">{quota?.token || 'CTK-89F2-BLR'}</span>
           </div>
           <p className="mt-0.5 text-charcoal-600 dark:text-sage-300 tabular-nums">
-            Daily Remaining: <strong>{Number(quota?.daily_remaining ?? 2.5).toFixed(1)} u</strong> /{' '}
-            {quota?.daily_cap ?? 3.5} u · Weekly:{' '}
-            <strong>{Number(quota?.weekly_remaining ?? 7.1).toFixed(1)} u</strong> /{' '}
-            {quota?.weekly_cap ?? 12} u · Monthly:{' '}
-            <strong>{Number(quota?.monthly_remaining ?? 27.3).toFixed(1)} u</strong> /{' '}
-            {quota?.monthly_cap ?? 45} u
+            Daily Remaining: <strong>{formatMl(quota?.daily_remaining ?? 3.0)}</strong> /{' '}
+            {formatMl(quota?.daily_cap ?? 6.0)} · Weekly:{' '}
+            <strong>{formatMl(quota?.weekly_remaining ?? 9.87)}</strong> /{' '}
+            {formatMl(quota?.weekly_cap ?? 18.0)} · Monthly:{' '}
+            <strong>{formatMl(quota?.monthly_remaining ?? 25.38)}</strong> /{' '}
+            {formatMl(quota?.monthly_cap ?? 60.0)}
           </p>
         </div>
         <button
@@ -299,7 +300,7 @@ export function ShopkeeperDashboardView({ summary, quota, onNavigateVerify, onRe
   );
 }
 
-export function ShopkeeperSalesHistoryView({ sales = [] }) {
+export function ShopkeeperSalesHistoryView({ sales = [], offlineQueue = [] }) {
   return (
     <div className="space-y-4">
       <div>
@@ -319,11 +320,35 @@ export function ShopkeeperSalesHistoryView({ sales = [] }) {
               <th className="px-4 py-3">Ref</th>
               <th className="px-4 py-3">Token</th>
               <th className="px-4 py-3">Method</th>
-              <th className="px-4 py-3">Units</th>
+              <th className="px-4 py-3">Pack / Volume (ml eq.)</th>
               <th className="px-4 py-3">Status</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-[#EFECE3] dark:divide-charcoal-700">
+            {offlineQueue.map((q) => (
+              <tr key={q.idempotency_key} className="bg-amber-50/50 dark:bg-amber-950/20">
+                <td className="px-4 py-3 text-xs tabular-nums text-charcoal-600 dark:text-sage-300">
+                  {formatTs(q.timestamp)}
+                </td>
+                <td className="px-4 py-3 font-mono text-xs font-semibold text-amber-950 dark:text-amber-200">
+                  {q.idempotency_key}
+                </td>
+                <td className="px-4 py-3 font-mono text-xs font-semibold text-charcoal-700 dark:text-sage-200">
+                  {q.token}
+                </td>
+                <td className="px-4 py-3">
+                  <MethodBadge method={q.method} />
+                </td>
+                <td className="px-4 py-3 text-xs font-extrabold tabular-nums text-[#0B3423] dark:text-cream-50">
+                  {q.pack_label || formatMlRaw(q.eqMl)}
+                </td>
+                <td className="px-4 py-3">
+                  <span className="inline-flex items-center rounded-full border border-amber-300 bg-amber-100 px-2.5 py-0.5 text-[11px] font-semibold text-amber-900">
+                    Pending Sync
+                  </span>
+                </td>
+              </tr>
+            ))}
             {sales.map((s) => (
               <tr key={s.id} className="hover:bg-[#FAF9F5]/70 dark:hover:bg-charcoal-800/40">
                 <td className="px-4 py-3 text-xs tabular-nums text-charcoal-600 dark:text-sage-300">
@@ -344,7 +369,7 @@ export function ShopkeeperSalesHistoryView({ sales = [] }) {
                   <MethodBadge method={s.method} />
                 </td>
                 <td className="px-4 py-3 text-xs font-extrabold tabular-nums text-[#0B3423] dark:text-cream-50">
-                  {Number(s.units).toFixed(1)} u
+                  {s.pack_label || formatMl(s.units)}
                 </td>
                 <td className="px-4 py-3">
                   <SaleStatusBadge status={s.status} />

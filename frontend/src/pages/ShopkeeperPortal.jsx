@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ArrowLeftRight,
@@ -22,19 +22,38 @@ import {
 } from '../components/shopkeeper/ShopkeeperSubViews';
 import { useEventRequests } from '../context/EventRequestsContext';
 import { DemoDateControl } from '../components/ui/DemoDateControl';
+import { useLanguage } from '../i18n';
+import { formatMl, formatMlRaw, unitsToMl } from '../utils/volumeDisplay';
 
-const NAV_ITEMS = [
-  { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
-  { id: 'verify', label: 'Verify Customer', icon: ScanFace },
-  { id: 'sales', label: 'Sales & History', icon: ReceiptText },
-  { id: 'logs', label: 'Verification Logs', icon: ClipboardList },
-  { id: 'privacy', label: 'Privacy & OVSE Status', icon: ShieldCheck },
+const OFFLINE_QUEUE_KEY = 'civitrack_offline_queue_v1';
+
+const NAV_ITEMS_DEF = [
+  { id: 'dashboard', key: 'sk.dashboard', icon: LayoutDashboard },
+  { id: 'verify', key: 'sk.verify', icon: ScanFace },
+  { id: 'sales', key: 'sk.sales', icon: ReceiptText },
+  { id: 'logs', key: 'sk.logs', icon: ClipboardList },
+  { id: 'privacy', key: 'sk.privacy', icon: ShieldCheck },
 ];
 
-const BANNER_TEXT =
-  'Simulated hackathon demo data only · Mock Aadhaar App Offline QR (OVSE) & Secure QR verification · Zero biometric or ID data stored';
+function readInitialOfflineQueue() {
+  try {
+    const raw = localStorage.getItem(OFFLINE_QUEUE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function buildOfflineIdempotencyKey(activeDemoDate) {
+  const datePart = String(activeDemoDate || new Date().toISOString().slice(0, 10)).replace(/-/g, '');
+  const rand = Math.random().toString(36).slice(2, 6).toUpperCase();
+  return `OFF-SIM-${datePart}-${rand}`;
+}
 
 export default function ShopkeeperPortal() {
+  const { t } = useLanguage();
   const {
     activeDemoDate,
     latestApprovedBoost,
@@ -42,6 +61,12 @@ export default function ShopkeeperPortal() {
     setTerminalDateMode,
     syncDailyUsed,
   } = useEventRequests();
+
+  const navItems = useMemo(
+    () => NAV_ITEMS_DEF.map((item) => ({ id: item.id, label: t(item.key), icon: item.icon })),
+    [t]
+  );
+
   const [tab, setTab] = useState('verify');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -50,14 +75,29 @@ export default function ShopkeeperPortal() {
 
   const [ovseState, setOvseState] = useState(null);
 
+  // Offline Queue (Part 3)
+  const [offlineMode, setOfflineMode] = useState(false);
+  const [offlineQueue, setOfflineQueue] = useState(() => readInitialOfflineQueue());
+  const [syncStatus, setSyncStatus] = useState('idle'); // 'idle' | 'syncing' | 'synced'
+  const [lastSyncBanner, setLastSyncBanner] = useState(null);
+  const syncInFlightRef = useRef(false);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(OFFLINE_QUEUE_KEY, JSON.stringify(offlineQueue));
+    } catch {
+      // Ignore restricted storage
+    }
+  }, [offlineQueue]);
+
   const showToast = useCallback((message, tone = 'success') => {
     setToast({ id: Date.now(), message, tone });
   }, []);
 
   useEffect(() => {
     if (!toast) return undefined;
-    const t = setTimeout(() => setToast(null), 4800);
-    return () => clearTimeout(t);
+    const timer = setTimeout(() => setToast(null), 5000);
+    return () => clearTimeout(timer);
   }, [toast]);
 
   const loadState = useCallback(async () => {
@@ -101,10 +141,135 @@ export default function ShopkeeperPortal() {
     }
   }, []);
 
+  const queuedMlTotal = useMemo(
+    () =>
+      offlineQueue
+        .filter((item) => item.method !== 'Manual-AltID')
+        .reduce((sum, item) => sum + Number(item.eqMl || 0), 0),
+    [offlineQueue]
+  );
+
+  const handleSyncOfflineQueue = useCallback(async () => {
+    if (syncInFlightRef.current || offlineQueue.length === 0) return;
+    syncInFlightRef.current = true;
+    setSyncStatus('syncing');
+    setLastSyncBanner(null);
+    const snapshot = [...offlineQueue];
+
+    try {
+      await new Promise((resolve) => setTimeout(resolve, 950));
+      let syncedCount = 0;
+      let duplicateSkipped = 0;
+      let flaggedCount = 0;
+      let lastRes = null;
+
+      for (const receipt of snapshot) {
+        try {
+          const res = await apiRequest('/api/shopkeeper/ovse/authorize', {
+            method: 'POST',
+            body: JSON.stringify({
+              method: receipt.method,
+              units: receipt.units,
+              proxy_alert: receipt.proxyAlert,
+              alt_id_type: receipt.altIdType,
+              pack_label: receipt.pack_label,
+              active_demo_date: receipt.active_demo_date || activeDemoDate,
+              offline_sync: true,
+              idempotency_key: receipt.idempotency_key,
+              queued_at: receipt.timestamp,
+              ...(receipt.eventDailyCap
+                ? { event_daily_cap: receipt.eventDailyCap, event_ref_id: receipt.eventRefId }
+                : {}),
+            }),
+          });
+          lastRes = res;
+          if (res?.duplicate_skipped) {
+            duplicateSkipped += 1;
+          } else {
+            syncedCount += 1;
+            if (res?.flagged_overage || res?.sale?.status === 'Flagged (Review)') {
+              flaggedCount += 1;
+            }
+          }
+        } catch (err) {
+          setError(err.message || 'One or more queued receipts failed to sync.');
+        }
+      }
+
+      if (lastRes?.quota) {
+        setOvseState((prev) => ({
+          ...prev,
+          quota: lastRes.quota,
+          summary: lastRes.summary,
+          sales_history: lastRes.sales_history,
+          verification_logs: lastRes.verification_logs,
+          zero_storage_counters: lastRes.zero_storage_counters,
+        }));
+        syncDailyUsed(lastRes.quota.daily_used);
+      } else {
+        await loadState();
+      }
+
+      setOfflineQueue([]);
+      setSyncStatus('synced');
+      const bannerMsg =
+        flaggedCount > 0
+          ? `Back Online — Synced ${syncedCount} sale(s) · No duplicates (${flaggedCount} flagged for Govt Admin review).`
+          : duplicateSkipped > 0
+            ? `Back Online — Synced ${syncedCount} sale(s) · ${duplicateSkipped} duplicate(s) safely skipped.`
+            : `Back Online — Synced ${syncedCount} sale(s) · No duplicates.`;
+      setLastSyncBanner({ count: syncedCount, flaggedCount, message: bannerMsg });
+      showToast(bannerMsg);
+    } finally {
+      syncInFlightRef.current = false;
+    }
+  }, [offlineQueue, activeDemoDate, loadState, showToast, syncDailyUsed]);
+
+  const handleToggleOfflineMode = useCallback(
+    (nextOffline) => {
+      setOfflineMode(nextOffline);
+      if (!nextOffline && offlineQueue.length > 0) {
+        handleSyncOfflineQueue();
+      }
+      if (nextOffline) {
+        setLastSyncBanner(null);
+      }
+    },
+    [offlineQueue.length, handleSyncOfflineQueue]
+  );
+
   const handleAuthorizeSale = useCallback(
-    async ({ method, units, proxyAlert, altIdType, eventDailyCap, eventRefId }) => {
+    async ({ method, units, eqMl, packLabel, proxyAlert, altIdType, eventDailyCap, eventRefId }) => {
       setAuthorizing(true);
       setError('');
+
+      // Offline post-verification safe queueing
+      if (offlineMode) {
+        const key = buildOfflineIdempotencyKey(activeDemoDate);
+        const nowIso = new Date().toISOString();
+        const queuedReceipt = {
+          idempotency_key: key,
+          method,
+          units,
+          eqMl: Number(eqMl || unitsToMl(units)),
+          pack_label: packLabel || formatMl(units),
+          token: method === 'Manual-AltID' ? 'Unlinked' : ovseState?.quota?.token || 'CTK-89F2-BLR',
+          timestamp: nowIso,
+          active_demo_date: activeDemoDate,
+          status: 'pending_sync',
+          proxyAlert: Boolean(proxyAlert),
+          altIdType: altIdType || null,
+          eventDailyCap: eventDailyCap || null,
+          eventRefId: eventRefId || null,
+        };
+        setOfflineQueue((prev) => [queuedReceipt, ...prev]);
+        showToast(
+          `Saved Offline · ${key} (${queuedReceipt.pack_label}) queued for sync — 0 PII stored.`
+        );
+        setAuthorizing(false);
+        return true;
+      }
+
       try {
         const res = await apiRequest('/api/shopkeeper/ovse/authorize', {
           method: 'POST',
@@ -113,6 +278,7 @@ export default function ShopkeeperPortal() {
             units,
             proxy_alert: proxyAlert,
             alt_id_type: altIdType,
+            pack_label: packLabel || formatMl(units),
             active_demo_date: activeDemoDate,
             ...(eventDailyCap ? { event_daily_cap: eventDailyCap, event_ref_id: eventRefId } : {}),
           }),
@@ -130,20 +296,24 @@ export default function ShopkeeperPortal() {
         }
         const saleRef = res.sale?.ref || 'TXN-SIM';
         const simTimeNote = res.sale?.counter_time_note ? ` · ${res.sale.counter_time_note}` : '';
+        const volText = packLabel || formatMl(units);
         if (method === 'Manual-AltID') {
           showToast(
-            `Sale ${saleRef} (${Number(units).toFixed(1)} u) logged under Alt ID (Unlinked) · 0 bytes stored${simTimeNote}.`
+            `Sale ${saleRef} (${volText}) logged under Alt ID (Unlinked) · 0 bytes stored${simTimeNote}.`
           );
         } else if (eventDailyCap) {
-          const remaining = Math.max(0, Number(eventDailyCap) - Number(res.quota?.daily_used ?? 0));
+          const remainingMl = Math.max(
+            0,
+            unitsToMl(eventDailyCap) - unitsToMl(res.quota?.daily_used ?? 0)
+          );
           showToast(
-            `Sale ${saleRef} (${Number(units).toFixed(1)} u) approved under ${eventRefId} · Event cap remaining: ${remaining.toFixed(1)} u of ${Number(eventDailyCap).toFixed(1)} u${simTimeNote}.`
+            `Sale ${saleRef} (${volText}) approved under ${eventRefId} · Event cap remaining: ${formatMlRaw(remainingMl)} of ${formatMl(eventDailyCap)}${simTimeNote}.`
           );
         } else {
           showToast(
-            `Sale ${saleRef} (${Number(units).toFixed(1)} u) approved via ${method} · Shared quota now ${Number(
+            `Sale ${saleRef} (${volText}) approved via ${method} · Shared quota now ${formatMl(
               res.quota?.daily_remaining ?? 0
-            ).toFixed(1)} u remaining${simTimeNote}.`
+            )} remaining${simTimeNote}.`
           );
         }
         return true;
@@ -154,7 +324,7 @@ export default function ShopkeeperPortal() {
         setAuthorizing(false);
       }
     },
-    [showToast, syncDailyUsed, activeDemoDate]
+    [offlineMode, activeDemoDate, ovseState?.quota?.token, showToast, syncDailyUsed]
   );
 
   const handleResetQuota = useCallback(async () => {
@@ -174,7 +344,7 @@ export default function ShopkeeperPortal() {
       if (res?.quota?.daily_used !== undefined) {
         syncDailyUsed(res.quota.daily_used);
       }
-      showToast('Demo quota for CTK-89F2-BLR reset to 2.5 u daily remaining.');
+      showToast('Demo quota for CTK-89F2-BLR reset to 90 ml daily remaining (296 ml weekly left).');
     } catch (err) {
       setError(err.message || 'Could not reset demo quota.');
     }
@@ -186,19 +356,19 @@ export default function ShopkeeperPortal() {
       className="mt-2.5 inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-[#E5E3DA] bg-[#FAF9F5] px-3 py-1.5 text-[11px] font-semibold text-charcoal-600 transition hover:bg-[#F3F2EC] hover:text-[#0B3423] dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-sage-300 dark:hover:bg-charcoal-700"
     >
       <ArrowLeftRight className="h-3 w-3" />
-      Switch to Citizen Portal
+      {t('nav.switchCitizen')}
     </Link>
   );
 
   return (
     <PortalShell
-      title="Shopkeeper Portal"
+      title={t('portal.shopkeeper')}
       subtitle="Indiranagar Heritage Spirits (Demo) · Indiranagar, Bengaluru, Karnataka · Policy: 21+"
-      navItems={NAV_ITEMS}
+      navItems={navItems}
       activeTab={tab}
       onTabChange={setTab}
-      bannerText={BANNER_TEXT}
-      sidebarLabel="SHOPKEEPER PORTAL"
+      bannerText={t('app.shopkeeperBanner')}
+      sidebarLabel={t('portal.shopkeeper').toUpperCase()}
       operatorName="Rajesh Kumar (Store Manager)"
       operatorEmail="indiranagar.spirits@civitrack.local"
       footerExtra={citizenSwitcher}
@@ -232,12 +402,23 @@ export default function ShopkeeperPortal() {
                   onLogVerification={handleLogVerification}
                   onAuthorizeSale={handleAuthorizeSale}
                   authorizing={authorizing}
+                  offlineMode={offlineMode}
+                  onToggleOfflineMode={handleToggleOfflineMode}
+                  offlineQueue={offlineQueue}
+                  queuedMlTotal={queuedMlTotal}
+                  syncStatus={syncStatus}
+                  lastSyncBanner={lastSyncBanner}
+                  onDismissSyncBanner={() => setLastSyncBanner(null)}
+                  onSyncNow={handleSyncOfflineQueue}
                 />
               </div>
             )}
 
             {tab === 'sales' && (
-              <ShopkeeperSalesHistoryView sales={ovseState?.sales_history || []} />
+              <ShopkeeperSalesHistoryView
+                sales={ovseState?.sales_history || []}
+                offlineQueue={offlineQueue}
+              />
             )}
 
             {tab === 'logs' && (

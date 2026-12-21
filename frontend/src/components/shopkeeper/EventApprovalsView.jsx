@@ -18,6 +18,12 @@ import {
   formatDisplayDate,
   useEventRequests,
 } from '../../context/EventRequestsContext';
+import {
+  formatMl,
+  formatMlRaw,
+  mlToUnits,
+  unitsToMl,
+} from '../../utils/volumeDisplay';
 
 function formatIst(iso) {
   if (!iso) return '—';
@@ -139,7 +145,7 @@ function ProofPreviewModal({ modalData, onClose }) {
                   <div>Date: {formatDisplayDate(request.eventDate)}</div>
                   <div>Area: {request.venueArea}</div>
                   <div>Expected 21+ Guests: {request.adultGuests}</div>
-                  <div>Requested Total Limit: {request.requestedUnits.toFixed(1)} u</div>
+                  <div>Requested Total Limit: {formatMl(request.requestedUnits)}</div>
                 </div>
               </div>
             </div>
@@ -158,7 +164,7 @@ function ReviewerRequestCard({ request, activeDemoDate, onDecision, onRevoke, on
   const [checkInvite, setCheckInvite] = useState(false);
   const [checkVenue, setCheckVenue] = useState(false);
   const [checkReasonable, setCheckReasonable] = useState(false);
-  const [approvedUnits, setApprovedUnits] = useState(String(request.requestedUnits));
+  const [approvedMl, setApprovedMl] = useState(String(unitsToMl(request.requestedUnits)));
   const [reviewerNote, setReviewerNote] = useState(request.reviewerNote || '');
   const [showRevokeForm, setShowRevokeForm] = useState(false);
   const [revokeReason, setRevokeReason] = useState('');
@@ -167,7 +173,8 @@ function ReviewerRequestCard({ request, activeDemoDate, onDecision, onRevoke, on
   const isApproved = request.status === 'Approved';
   const isProcessed = isApproved || request.status === 'Rejected' || request.status === 'Revoked';
   const isFutureDate = request.eventDate > activeDemoDate;
-  const DEMO_WEEKLY_REMAINING = 7.1; // Matches primary token rolling 7d seed (12.0 - 4.9)
+  const requestedMl = unitsToMl(request.requestedUnits);
+  const DEMO_WEEKLY_REMAINING_ML = 296; // Matches primary token rolling 7d seed (540 - 244 ml)
 
   const proofList = [
     { key: 'invitation', label: 'Proof 1 · Event Invitation', proof: request.proofs?.invitation },
@@ -196,7 +203,7 @@ function ReviewerRequestCard({ request, activeDemoDate, onDecision, onRevoke, on
             <strong>Area:</strong> {request.venueArea} ·{' '}
             <strong>Requested:</strong>{' '}
             <span className="font-bold text-[#0B3423] dark:text-cream-50">
-              {request.requestedUnits.toFixed(1)} u
+              {formatMlRaw(requestedMl)}
             </span>
           </p>
         </div>
@@ -233,14 +240,14 @@ function ReviewerRequestCard({ request, activeDemoDate, onDecision, onRevoke, on
       </div>
 
       {/* Weekly Cap Advisory for Pending Requests */}
-      {!isProcessed && request.requestedUnits > DEMO_WEEKLY_REMAINING && (
+      {!isProcessed && requestedMl > DEMO_WEEKLY_REMAINING_ML && (
         <div className="mt-3 flex items-start gap-2 rounded-xl border border-amber-300/80 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-950 dark:border-amber-800/70 dark:bg-amber-950/35 dark:text-amber-100">
           <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-700 dark:text-amber-400" />
           <span>
             <strong>Weekly Cap Advisory:</strong> Requested{' '}
-            <strong className="tabular-nums">{request.requestedUnits.toFixed(1)} u</strong> exceeds
+            <strong className="tabular-nums">{formatMlRaw(requestedMl)}</strong> exceeds
             this token&apos;s current rolling weekly remaining allowance (
-            <strong className="tabular-nums">{DEMO_WEEKLY_REMAINING.toFixed(1)} u</strong> left).
+            <strong className="tabular-nums">{formatMlRaw(DEMO_WEEKLY_REMAINING_ML)}</strong> left).
             Shop checkout will still enforce the lower of daily, weekly, and monthly caps.
           </span>
         </div>
@@ -256,10 +263,10 @@ function ReviewerRequestCard({ request, activeDemoDate, onDecision, onRevoke, on
             </span>
             <div className="flex flex-wrap items-center gap-1.5">
               <span className="rounded-full border border-emerald-200 bg-white px-2.5 py-0.5 text-[11px] font-bold text-charcoal-700 dark:border-emerald-800 dark:bg-charcoal-900 dark:text-sage-200">
-                Requested: {request.requestedUnits.toFixed(1)} u
+                Requested: {formatMlRaw(requestedMl)}
               </span>
               <span className="rounded-full border border-emerald-200 bg-white px-2.5 py-0.5 text-[11px] font-bold text-emerald-800 dark:border-emerald-800 dark:bg-charcoal-900 dark:text-emerald-300">
-                Approved Cap: {Number(request.approvedDailyCap ?? request.requestedUnits).toFixed(1)} u
+                Approved Cap: {formatMl(request.approvedDailyCap ?? request.requestedUnits)}
               </span>
             </div>
           </div>
@@ -354,8 +361,8 @@ function ReviewerRequestCard({ request, activeDemoDate, onDecision, onRevoke, on
             </span>
           </div>
           <div className="text-[11px] text-charcoal-700 dark:text-sage-200">
-            Requested: <strong>{request.requestedUnits.toFixed(1)} u</strong> · Approved Cap:{' '}
-            <strong>0.0 u</strong> · Checklist: Not approved
+            Requested: <strong>{formatMlRaw(requestedMl)}</strong> · Approved Cap:{' '}
+            <strong>0 ml</strong> · Checklist: Not approved
           </div>
           {request.reviewerNote && (
             <p className="rounded-lg border border-red-200/70 bg-white px-3 py-2 text-xs text-charcoal-700 dark:border-red-900/40 dark:bg-charcoal-900 dark:text-sage-200">
@@ -403,19 +410,19 @@ function ReviewerRequestCard({ request, activeDemoDate, onDecision, onRevoke, on
           <div className="grid gap-3 pt-2 sm:grid-cols-3">
             <div>
               <label
-                htmlFor={`approved-units-${request.refId}`}
+                htmlFor={`approved-ml-${request.refId}`}
                 className="mb-1 block text-[11px] font-semibold text-charcoal-600 dark:text-sage-300"
               >
-                Approved Units (1-Day Cap)
+                Approved Limit (ml eq., 1-Day Cap)
               </label>
               <input
-                id={`approved-units-${request.refId}`}
+                id={`approved-ml-${request.refId}`}
                 type="number"
-                step="0.5"
-                min="4"
-                max="50"
-                value={approvedUnits}
-                onChange={(e) => setApprovedUnits(e.target.value)}
+                step="30"
+                min="180"
+                max="1800"
+                value={approvedMl}
+                onChange={(e) => setApprovedMl(e.target.value)}
                 className="w-full rounded-xl border border-[#D6D3C8] bg-white px-3 py-1.5 text-xs font-bold tabular-nums text-[#0B3423] dark:border-charcoal-600 dark:bg-charcoal-900 dark:text-cream-100"
               />
             </div>
@@ -449,7 +456,7 @@ function ReviewerRequestCard({ request, activeDemoDate, onDecision, onRevoke, on
               onClick={() =>
                 onDecision(request.refId, {
                   decision: 'Approved',
-                  approvedUnits: Number(approvedUnits),
+                  approvedUnits: mlToUnits(Number(approvedMl)),
                   reviewerNote,
                 })
               }
@@ -536,21 +543,18 @@ export function EventApprovalsView({ onAuditLogged }) {
     if (payload.decision === 'Approved') {
       const isFuture = updated.approvedDate > activeDemoDate;
       const isPast = updated.approvedDate < activeDemoDate;
+      const capLabel = formatMl(updated.approvedDailyCap);
       const msg = isFuture
-        ? `Approved ${refId}: ${updated.approvedDailyCap.toFixed(
-            1
-          )} u scheduled for ${formatDisplayDate(
+        ? `Approved ${refId}: ${capLabel} scheduled for ${formatDisplayDate(
             updated.approvedDate
           )} only (activates on that date in Verify Customer).`
         : isPast
-          ? `Approved ${refId}: ${updated.approvedDailyCap.toFixed(
-              1
-            )} u expired (${formatDisplayDate(
+          ? `Approved ${refId}: ${capLabel} expired (${formatDisplayDate(
               updated.approvedDate
             )} is before active demo date ${formatDisplayDate(activeDemoDate)}).`
-          : `Approved ${refId}: 1-day event cap set to ${updated.approvedDailyCap.toFixed(
-              1
-            )} u for ${formatDisplayDate(updated.approvedDate)} (is now live in Verify Customer).`;
+          : `Approved ${refId}: 1-day event cap set to ${capLabel} for ${formatDisplayDate(
+              updated.approvedDate
+            )} (is now live in Verify Customer).`;
       setLocalNotice(msg);
       postAuditLog('event.approved', refId, msg, {
         approved_daily_cap: updated.approvedDailyCap,

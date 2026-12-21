@@ -3,6 +3,7 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { ThemeProvider } from './context/ThemeContext';
 import { EventRequestsProvider } from './context/EventRequestsContext';
+import { LanguageProvider } from './i18n';
 import LandingPage from './pages/LandingPage';
 import LoginPage from './pages/LoginPage';
 import CitizenPortal from './pages/CitizenPortal';
@@ -30,49 +31,51 @@ function ProtectedRoute({ allowedRoles, children }) {
 export default function App() {
   return (
     <ThemeProvider>
-      <AuthProvider>
-        <EventRequestsProvider>
-          <BrowserRouter>
-          <Routes>
-            <Route path="/" element={<LandingPage />} />
-            <Route path="/login" element={<LoginPage />} />
-            <Route
-              path="/citizen"
-              element={
-                <ProtectedRoute allowedRoles={['citizen']}>
-                  <CitizenPortal />
-                </ProtectedRoute>
-              }
-            />
-            <Route
-              path="/shopkeeper"
-              element={
-                <ProtectedRoute allowedRoles={['shopkeeper']}>
-                  <ShopkeeperPortal />
-                </ProtectedRoute>
-              }
-            />
-            <Route
-              path="/admin"
-              element={
-                <ProtectedRoute allowedRoles={['government_admin']}>
-                  <AdminPortal />
-                </ProtectedRoute>
-              }
-            />
-            <Route
-              path="/healthcare"
-              element={
-                <ProtectedRoute allowedRoles={['healthcare', 'government_admin']}>
-                  <HealthcarePortal />
-                </ProtectedRoute>
-              }
-            />
-            <Route path="*" element={<Navigate to="/" replace />} />
-          </Routes>
-          </BrowserRouter>
-        </EventRequestsProvider>
-      </AuthProvider>
+      <LanguageProvider>
+        <AuthProvider>
+          <EventRequestsProvider>
+            <BrowserRouter>
+              <Routes>
+                <Route path="/" element={<LandingPage />} />
+                <Route path="/login" element={<LoginPage />} />
+                <Route
+                  path="/citizen"
+                  element={
+                    <ProtectedRoute allowedRoles={['citizen']}>
+                      <CitizenPortal />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/shopkeeper"
+                  element={
+                    <ProtectedRoute allowedRoles={['shopkeeper']}>
+                      <ShopkeeperPortal />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/admin"
+                  element={
+                    <ProtectedRoute allowedRoles={['government_admin']}>
+                      <AdminPortal />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/healthcare"
+                  element={
+                    <ProtectedRoute allowedRoles={['healthcare', 'government_admin']}>
+                      <HealthcarePortal />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route path="*" element={<Navigate to="/" replace />} />
+              </Routes>
+            </BrowserRouter>
+          </EventRequestsProvider>
+        </AuthProvider>
+      </LanguageProvider>
     </ThemeProvider>
   );
 }

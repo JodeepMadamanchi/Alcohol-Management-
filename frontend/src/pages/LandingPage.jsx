@@ -19,6 +19,7 @@ import {
   UserCheck,
 } from 'lucide-react';
 import { BrandMark } from '../components/ui/BrandMark';
+import { LanguageToggle } from '../components/ui/LanguageToggle';
 import { ThemeToggle } from '../components/ui/ThemeToggle';
 import { HeroOrbCanvas } from '../components/landing/HeroOrbCanvas';
 
@@ -194,7 +195,8 @@ export default function LandingPage() {
             </a>
           </nav>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2">
+            <LanguageToggle />
             <ThemeToggle />
             <Link to="/login" className="btn-primary px-5 py-2.5 text-xs sm:text-sm">
               Launch Demo
@@ -268,12 +270,12 @@ export default function LandingPage() {
               </div>
               <div className="mt-2 flex items-baseline gap-1.5 tabular-nums">
                 <span className="text-2xl font-extrabold text-forest-900 dark:text-cream-50">
-                  9.5
+                  296
                 </span>
-                <span className="text-xs text-charcoal-600 dark:text-sage-300">/ 14.0 units left</span>
+                <span className="text-xs text-charcoal-600 dark:text-sage-300">/ 540 ml left</span>
               </div>
               <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-sage-100 dark:bg-charcoal-700">
-                <div className="h-full w-[68%] rounded-full bg-forest-600 dark:bg-marigold-400" />
+                <div className="h-full w-[55%] rounded-full bg-forest-600 dark:bg-marigold-400" />
               </div>
             </motion.div>
 

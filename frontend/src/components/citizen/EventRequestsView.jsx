@@ -21,6 +21,7 @@ import {
   formatDisplayDate,
   useEventRequests,
 } from '../../context/EventRequestsContext';
+import { formatMl, mlToUnits, unitsToMl } from '../../utils/volumeDisplay';
 
 const EVENT_TYPES = [
   'Wedding / Reception',
@@ -169,15 +170,16 @@ function RequestStatusBadge({ status, approvedDate }) {
   );
 }
 
-export function EventRequestsView({ currentDailyCap = 3.5, onSubmitted }) {
+export function EventRequestsView({ currentDailyCap = 6.0, onSubmitted }) {
   const navigate = useNavigate();
   const { eventRequests, submitEventRequest, unifiedToken, activeDemoDate } = useEventRequests();
+  const currentDailyCapMl = unitsToMl(currentDailyCap);
 
   const [eventType, setEventType] = useState(EVENT_TYPES[0]);
   const [eventDate, setEventDate] = useState(activeDemoDate);
   const [adultGuests, setAdultGuests] = useState('');
   const [venueArea, setVenueArea] = useState('');
-  const [requestedUnits, setRequestedUnits] = useState('');
+  const [requestedMl, setRequestedMl] = useState('');
   const [explanation, setExplanation] = useState('');
   const [proofInvitation, setProofInvitation] = useState(null);
   const [proofVenue, setProofVenue] = useState(null);
@@ -200,11 +202,11 @@ export function EventRequestsView({ currentDailyCap = 3.5, onSubmitted }) {
       missing.push('Expected Adult Guests (21+)');
     }
     if (!venueArea.trim()) missing.push('Venue / Area');
-    const unitsNum = Number(requestedUnits);
-    if (!requestedUnits || !Number.isFinite(unitsNum) || unitsNum <= currentDailyCap) {
-      missing.push(`Requested Limit (> ${Number(currentDailyCap).toFixed(1)} u)`);
-    } else if (Number.isFinite(guestsNum) && guestsNum >= 2 && unitsNum > guestsNum * 1.0) {
-      missing.push(`Requested Limit (max 1.0 u per 21+ guest: ${guestsNum.toFixed(1)} u)`);
+    const mlNum = Number(requestedMl);
+    if (!requestedMl || !Number.isFinite(mlNum) || mlNum <= currentDailyCapMl) {
+      missing.push(`Requested Limit (> ${currentDailyCapMl} ml)`);
+    } else if (Number.isFinite(guestsNum) && guestsNum >= 2 && mlNum > guestsNum * 30) {
+      missing.push(`Requested Limit (max 30 ml per 21+ guest: ${guestsNum * 30} ml)`);
     }
     if (!explanation.trim() || explanation.trim().length < 10) {
       missing.push('Problem / Requirement Explanation');
@@ -217,11 +219,11 @@ export function EventRequestsView({ currentDailyCap = 3.5, onSubmitted }) {
     eventDate,
     adultGuests,
     venueArea,
-    requestedUnits,
+    requestedMl,
     explanation,
     proofInvitation,
     proofVenue,
-    currentDailyCap,
+    currentDailyCapMl,
     todayIso,
   ]);
 
@@ -232,9 +234,9 @@ export function EventRequestsView({ currentDailyCap = 3.5, onSubmitted }) {
     setEventDate(addDaysToIso(activeDemoDate, 7));
     setAdultGuests('30');
     setVenueArea('Koramangala, Bengaluru');
-    setRequestedUnits('14.0');
+    setRequestedMl('1500');
     setExplanation(
-      'Hosting an evening wedding reception for 30 adult guests (21+) at a booked venue. Requesting a single-day temporary cap while keeping permanent daily, weekly, and monthly limits unchanged.'
+      'Hosting an evening wedding reception for 30 adult guests (21+) at a booked venue. Requesting a single-day temporary cap (1,500 ml / 2 Full bottles) while keeping permanent daily, weekly, and monthly limits unchanged.'
     );
     setProofInvitation({
       name: 'wedding-reception-invite-demo.pdf',
@@ -267,7 +269,7 @@ export function EventRequestsView({ currentDailyCap = 3.5, onSubmitted }) {
     setEventDate(activeDemoDate);
     setAdultGuests('');
     setVenueArea('');
-    setRequestedUnits('');
+    setRequestedMl('');
     setExplanation('');
     setProofInvitation(null);
     setProofVenue(null);
@@ -293,7 +295,7 @@ export function EventRequestsView({ currentDailyCap = 3.5, onSubmitted }) {
       eventDate,
       adultGuests: Number(adultGuests),
       venueArea,
-      requestedUnits: Number(requestedUnits),
+      requestedUnits: mlToUnits(Number(requestedMl)),
       explanation,
       proofs: {
         invitation: proofInvitation,
@@ -305,7 +307,7 @@ export function EventRequestsView({ currentDailyCap = 3.5, onSubmitted }) {
     setEventDate(activeDemoDate);
     setAdultGuests('');
     setVenueArea('');
-    setRequestedUnits('');
+    setRequestedMl('');
     setExplanation('');
     setProofInvitation(null);
     setProofVenue(null);
@@ -389,7 +391,7 @@ export function EventRequestsView({ currentDailyCap = 3.5, onSubmitted }) {
               <span className="font-mono font-bold text-[#0B3423] dark:text-marigold-300">
                 {unifiedToken}
               </span>
-              . Permanent daily cap: {Number(currentDailyCap).toFixed(1)} u.
+              . Permanent daily cap: {currentDailyCapMl} ml.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -497,22 +499,22 @@ export function EventRequestsView({ currentDailyCap = 3.5, onSubmitted }) {
 
           <div>
             <label htmlFor="evt-units" className="mb-1 block text-xs font-semibold text-charcoal-800 dark:text-sage-100">
-              Requested Total Limit (units) *
+              Requested Total Limit (ml eq.) *
             </label>
             <input
               id="evt-units"
               type="number"
-              step="0.5"
-              min={Math.max(0.5, Number(currentDailyCap) + 0.5)}
-              max="50"
+              step="30"
+              min={currentDailyCapMl + 30}
+              max="1800"
               required
-              value={requestedUnits}
+              value={requestedMl}
               onChange={(e) => {
-                setRequestedUnits(e.target.value);
+                setRequestedMl(e.target.value);
                 setFormDirty(true);
                 setLastSubmitted(null);
               }}
-              placeholder="e.g., 12.0"
+              placeholder="e.g., 750 or 1500"
               className="w-full rounded-xl border border-[#D6D3C8] bg-[#FAF9F5] px-3 py-2 text-xs tabular-nums text-charcoal-900 dark:border-charcoal-600 dark:bg-charcoal-900 dark:text-cream-100"
             />
           </div>
@@ -532,7 +534,7 @@ export function EventRequestsView({ currentDailyCap = 3.5, onSubmitted }) {
               setFormDirty(true);
               setLastSubmitted(null);
             }}
-            placeholder="Explain why extra units are needed for this single-day event..."
+            placeholder="Explain why extra volume (ml) is needed for this single-day event..."
             className="w-full rounded-xl border border-[#D6D3C8] bg-[#FAF9F5] px-3 py-2 text-xs text-charcoal-900 dark:border-charcoal-600 dark:bg-charcoal-900 dark:text-cream-100"
           />
         </div>
@@ -677,11 +679,11 @@ export function EventRequestsView({ currentDailyCap = 3.5, onSubmitted }) {
                   <strong>Area:</strong> {req.venueArea}
                 </span>
                 <span>
-                  <strong>Requested:</strong> {req.requestedUnits.toFixed(1)} u
+                  <strong>Requested:</strong> {formatMl(req.requestedUnits)}
                 </span>
                 {req.approvedDailyCap && (
                   <span className="font-bold text-emerald-800 dark:text-emerald-300">
-                    Approved Cap: {req.approvedDailyCap.toFixed(1)} u (1 day only)
+                    Approved Cap: {formatMl(req.approvedDailyCap)} (1 day only)
                   </span>
                 )}
               </div>
@@ -713,10 +715,10 @@ export function EventRequestsView({ currentDailyCap = 3.5, onSubmitted }) {
                   <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-emerald-700 dark:text-emerald-400" />
                   <span>
                     {req.approvedDate === activeDemoDate
-                      ? `1-Day Cap Active Today · Shopkeeper sees only ${req.approvedDailyCap.toFixed(1)} u cap & Ref ${req.refId} (proofs stay hidden).`
+                      ? `1-Day Cap Active Today · Shopkeeper sees only ${formatMl(req.approvedDailyCap)} cap & Ref ${req.refId} (proofs stay hidden).`
                       : req.approvedDate < activeDemoDate
                         ? `1-Day Cap Expired (${formatDisplayDate(req.approvedDate)}) · Normal daily cap applies.`
-                        : `1-Day Cap Scheduled for ${formatDisplayDate(req.approvedDate)} · Shopkeeper sees only ${req.approvedDailyCap.toFixed(1)} u cap & Ref ${req.refId} once that date arrives.`}
+                        : `1-Day Cap Scheduled for ${formatDisplayDate(req.approvedDate)} · Shopkeeper sees only ${formatMl(req.approvedDailyCap)} cap & Ref ${req.refId} once that date arrives.`}
                   </span>
                 </div>
               )}

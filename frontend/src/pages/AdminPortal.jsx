@@ -40,6 +40,19 @@ import { HealthcareReferralManager } from '../components/support/HealthcareRefer
 import { EventApprovalsView } from '../components/shopkeeper/EventApprovalsView';
 import { DemoDateControl } from '../components/ui/DemoDateControl';
 import { useEventRequests } from '../context/EventRequestsContext';
+import { useLanguage } from '../i18n';
+import {
+  describeTransactionPack,
+  formatAggregateMlRaw,
+  formatAggregateVolume,
+  formatMl,
+  formatMlRaw,
+  getFitLine,
+  mlToUnits,
+  unitsToMl,
+  VOLUME_TOOLTIP_EN,
+  VOLUME_TOOLTIP_KN,
+} from '../utils/volumeDisplay';
 import {
   EmptyState,
   ErrorBanner,
@@ -49,21 +62,18 @@ import {
   SuccessBanner,
 } from '../components/ui/StateViews';
 
-const NAV_ITEMS = [
-  { id: 'overview', label: 'Overview & Map', icon: LayoutDashboard },
-  { id: 'event_approvals', label: 'Event Limit Approvals', icon: ClipboardCheck },
-  { id: 'alerts', label: 'Risk Alerts', icon: AlertTriangle },
-  { id: 'shops', label: 'Shops & Compliance', icon: Store },
-  { id: 'transactions', label: 'Transactions', icon: Activity },
-  { id: 'forecasts', label: 'Demand Forecast', icon: TrendingUp },
-  { id: 'referrals', label: 'Referrals Summary', icon: HeartHandshake },
-  { id: 'disputes', label: 'Disputes', icon: Gavel },
-  { id: 'policy', label: 'Demo Policy', icon: Scale },
-  { id: 'audit', label: 'Audit Logs', icon: FileText },
+const NAV_DEFS = [
+  { id: 'overview', key: 'adm.overview', icon: LayoutDashboard },
+  { id: 'event_approvals', key: 'adm.eventApprovals', icon: ClipboardCheck },
+  { id: 'alerts', key: 'adm.alerts', icon: AlertTriangle },
+  { id: 'shops', key: 'adm.shops', icon: Store },
+  { id: 'transactions', key: 'adm.transactions', icon: Activity },
+  { id: 'forecasts', key: 'adm.forecasts', icon: TrendingUp },
+  { id: 'referrals', key: 'adm.referrals', icon: HeartHandshake },
+  { id: 'disputes', key: 'adm.disputes', icon: Gavel },
+  { id: 'policy', key: 'adm.policy', icon: Scale },
+  { id: 'audit', key: 'adm.audit', icon: FileText },
 ];
-
-const EXCISE_BANNER_TEXT =
-  'Independent State Excise / Govt Admin Review Portal (Demo) · Shopkeepers cannot view proofs or approve customer limits.';
 
 const ROLE_DISPLAY_MAP = {
   government_admin: 'Govt / Excise Admin',
@@ -144,6 +154,12 @@ function computeShopBreakdown(shop) {
 
 export default function AdminPortal() {
   const location = useLocation();
+  const { lang, t } = useLanguage();
+  const volumeTooltip = lang === 'kn' ? VOLUME_TOOLTIP_KN : VOLUME_TOOLTIP_EN;
+  const navItems = useMemo(
+    () => NAV_DEFS.map((item) => ({ id: item.id, label: t(item.key), icon: item.icon })),
+    [t]
+  );
   const [tab, setTab] = useState(
     location.state?.initialTab === 'event_approvals' ? 'event_approvals' : 'overview'
   );
@@ -173,9 +189,9 @@ export default function AdminPortal() {
   const [selectedZone, setSelectedZone] = useState('Indiranagar');
 
   const [policyForm, setPolicyForm] = useState({
-    daily_limit_units: '4',
-    weekly_limit_units: '14',
-    monthly_limit_units: '45',
+    daily_limit_ml: '180',
+    weekly_limit_ml: '540',
+    monthly_limit_ml: '1800',
     change_reason: '',
   });
   const [reviewNotes, setReviewNotes] = useState({});
@@ -233,9 +249,9 @@ export default function AdminPortal() {
         history: pol.history || [],
       });
       setPolicyForm({
-        daily_limit_units: String(pol.daily_limit_units),
-        weekly_limit_units: String(pol.weekly_limit_units),
-        monthly_limit_units: String(pol.monthly_limit_units),
+        daily_limit_ml: String(unitsToMl(pol.daily_limit_units)),
+        weekly_limit_ml: String(unitsToMl(pol.weekly_limit_units)),
+        monthly_limit_ml: String(unitsToMl(pol.monthly_limit_units)),
         change_reason: '',
       });
     } catch (err) {
@@ -290,7 +306,7 @@ export default function AdminPortal() {
       });
       setSuccess(
         `Dispute ${res.dispute_code || `#${dispute.id}`} marked as ${status}${
-          res.units_restored ? ' (allowance units restored).' : '.'
+          res.units_restored ? ' (allowance ml restored).' : '.'
         }`
       );
       setDisputeNotes((prev) => ({ ...prev, [dispute.id]: '' }));
@@ -319,14 +335,14 @@ export default function AdminPortal() {
     e.preventDefault();
     setError('');
     setSuccess('');
-    const d = Number(policyForm.daily_limit_units);
-    const w = Number(policyForm.weekly_limit_units);
-    const m = Number(policyForm.monthly_limit_units);
-    if (!(d > 0 && w > 0 && m > 0)) {
+    const dMl = Number(policyForm.daily_limit_ml);
+    const wMl = Number(policyForm.weekly_limit_ml);
+    const mMl = Number(policyForm.monthly_limit_ml);
+    if (!(dMl > 0 && wMl > 0 && mMl > 0)) {
       setError('All policy limits must be greater than zero.');
       return;
     }
-    if (d > w || w > m) {
+    if (dMl > wMl || wMl > mMl) {
       setError('Limit hierarchy invalid: Daily must be ≤ Weekly, and Weekly must be ≤ Monthly.');
       return;
     }
@@ -338,13 +354,13 @@ export default function AdminPortal() {
       const res = await apiRequest('/api/admin/policy', {
         method: 'PUT',
         body: JSON.stringify({
-          daily_limit_units: d,
-          weekly_limit_units: w,
-          monthly_limit_units: m,
+          daily_limit_units: mlToUnits(dMl),
+          weekly_limit_units: mlToUnits(wMl),
+          monthly_limit_units: mlToUnits(mMl),
           change_reason: policyForm.change_reason.trim(),
         }),
       });
-      setSuccess(`Demo policy updated to version v${res.version}.`);
+      setSuccess(`Demo policy updated to version v${res.version} (${formatMlRaw(dMl)} / ${formatMlRaw(wMl)} / ${formatMlRaw(mMl)}).`);
       loadAll();
     } catch (err) {
       setError(err.message);
@@ -369,7 +385,11 @@ export default function AdminPortal() {
   };
 
   const sortedRegions = useMemo(
-    () => [...regions].sort((a, b) => b.total_units - a.total_units).slice(0, 7),
+    () =>
+      [...regions]
+        .sort((a, b) => b.total_units - a.total_units)
+        .slice(0, 7)
+        .map((r) => ({ ...r, total_ml: unitsToMl(r.total_units) })),
     [regions]
   );
 
@@ -379,7 +399,14 @@ export default function AdminPortal() {
   );
   const activeZone = forecastZones.includes(selectedZone) ? selectedZone : forecastZones[0] || '';
   const zoneForecastSeries = useMemo(
-    () => forecasts.filter((f) => f.zone === activeZone),
+    () =>
+      forecasts
+        .filter((f) => f.zone === activeZone)
+        .map((f) => ({
+          ...f,
+          predicted_ml: unitsToMl(f.predicted_units),
+          upper_bound_ml: unitsToMl(f.upper_bound_units),
+        })),
     [forecasts, activeZone]
   );
 
@@ -416,14 +443,15 @@ export default function AdminPortal() {
   const handleExportTransactionsCsv = () => {
     downloadCsv(
       'civitrack-transactions-demo.csv',
-      ['Timestamp (IST)', 'Reference', 'Anonymous Token', 'Shop Name', 'Zone', 'Units', 'Amount (INR)', 'Status'],
+      ['Timestamp (IST)', 'Reference', 'Anonymous Token', 'Shop Name', 'Zone', 'Pack Description', 'Spirits Eq (ml)', 'Amount (INR)', 'Status'],
       filteredTransactions.map((t) => [
         formatIst(t.occurred_at),
         t.reference_code,
         t.civitrack_id,
         t.shop_name || '—',
         t.zone,
-        t.total_units,
+        describeTransactionPack(t),
+        unitsToMl(t.total_units),
         t.total_amount_inr ?? 0,
         t.status,
       ])
@@ -446,12 +474,12 @@ export default function AdminPortal() {
 
   return (
     <PortalShell
-      title="Govt / Excise Admin Portal"
+      title={t('portal.adminTitle')}
       subtitle="Karnataka & Bengaluru oversight, independent 1-day event limit approvals, human-reviewed alerts & demo policy"
-      navItems={NAV_ITEMS}
+      navItems={navItems}
       activeTab={tab}
       onTabChange={handleTabChange}
-      bannerText={EXCISE_BANNER_TEXT}
+      bannerText={t('app.exciseBanner')}
       sidebarLabel="GOVT / EXCISE ADMIN"
       operatorName="Excise Officer · Demo Admin"
       operatorEmail="excise.admin@civitrack.local"
@@ -475,7 +503,7 @@ export default function AdminPortal() {
                       accent
                       label="30-Day Transactions"
                       value={overview.kpis.transactions_30d}
-                      helper={`${overview.kpis.units_30d} total std units`}
+                      helper={`${formatAggregateVolume(overview.kpis.units_30d, { decimals: 2 })} total (spirits 42.8% eq.)`}
                       icon={Activity}
                     />
                     <StatCard
@@ -511,28 +539,32 @@ export default function AdminPortal() {
                     </div>
 
                     <div className="civic-card p-5 lg:col-span-5">
-                      <div className="mb-3 flex items-center justify-between gap-2">
+                      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                         <h2 className="text-base font-bold text-forest-900 dark:text-cream-50">
-                          Volume by Zone (Units)
+                          Volume by Zone (L / ml eq.)
                         </h2>
                         <span className="text-[11px] font-medium text-charcoal-500 dark:text-sage-300">
                           Sorted high to low
                         </span>
                       </div>
-                      <div className="h-[360px] w-full">
+                      <p className="mb-2 text-[11px] text-charcoal-500 dark:text-sage-300">
+                        {volumeTooltip}
+                      </p>
+                      <div className="h-[340px] w-full">
                         <ResponsiveContainer width="100%" height="100%">
                           <BarChart
                             data={sortedRegions}
                             layout="vertical"
-                            margin={{ left: 6, right: 42, top: 6, bottom: 16 }}
+                            margin={{ left: 6, right: 56, top: 6, bottom: 16 }}
                           >
                             <CartesianGrid strokeDasharray="3 3" stroke="#C7D6CA" opacity={0.45} />
                             <XAxis
                               type="number"
                               tick={{ fontSize: 11 }}
                               tickCount={5}
+                              tickFormatter={(v) => formatAggregateMlRaw(v, 1)}
                               label={{
-                                value: 'Total Std Units',
+                                value: 'Total Volume (spirits 42.8% eq.)',
                                 position: 'insideBottom',
                                 offset: -10,
                                 style: { fontSize: 10, fill: '#5B6760' },
@@ -544,12 +576,12 @@ export default function AdminPortal() {
                               width={102}
                               tick={{ fontSize: 11 }}
                             />
-                            <Tooltip formatter={(val) => [`${val} u`, 'Total Volume']} />
-                            <Bar dataKey="total_units" fill="#2D6A4F" radius={[0, 6, 6, 0]}>
+                            <Tooltip formatter={(val) => [formatAggregateMlRaw(val, 2), 'Total Volume']} />
+                            <Bar dataKey="total_ml" fill="#2D6A4F" radius={[0, 6, 6, 0]}>
                               <LabelList
-                                dataKey="total_units"
+                                dataKey="total_ml"
                                 position="right"
-                                formatter={(v) => `${Number(v).toFixed(1)} u`}
+                                formatter={(v) => formatAggregateMlRaw(v, 2)}
                                 style={{ fontSize: 11, fontWeight: 700, fill: '#0B3423' }}
                               />
                             </Bar>
@@ -747,7 +779,7 @@ export default function AdminPortal() {
                         Transactions ({filteredTransactions.length})
                       </h2>
                       <p className="text-xs text-charcoal-600 dark:text-sage-300">
-                        Uniform anonymous tokens only — all timestamps displayed in IST.
+                        Uniform anonymous tokens only — all timestamps displayed in IST · {volumeTooltip}.
                       </p>
                     </div>
                     <button
@@ -804,7 +836,7 @@ export default function AdminPortal() {
                           <th className="px-3 py-2.5">ANONYMOUS TOKEN</th>
                           <th className="px-3 py-2.5">Shop Name</th>
                           <th className="px-3 py-2.5">Zone</th>
-                          <th className="px-3 py-2.5">Units</th>
+                          <th className="px-3 py-2.5">Pack / Volume (ml eq.)</th>
                           <th className="px-3 py-2.5">Amount (₹)</th>
                           <th className="px-3 py-2.5">Status</th>
                         </tr>
@@ -830,7 +862,14 @@ export default function AdminPortal() {
                                 {t.shop_name || '—'}
                               </td>
                               <td className="px-3 py-2">{t.zone}</td>
-                              <td className="px-3 py-2 font-bold tabular-nums">{t.total_units}</td>
+                              <td className="px-3 py-2">
+                                <div className="font-semibold text-[#0B3423] dark:text-cream-100">
+                                  {describeTransactionPack(t)}
+                                </div>
+                                <div className="text-[10px] font-medium tabular-nums text-charcoal-500 dark:text-sage-300">
+                                  {formatMl(t.total_units)} eq.
+                                </div>
+                              </td>
                               <td className="px-3 py-2 tabular-nums">
                                 ₹{Number(t.total_amount_inr || 0).toFixed(0)}
                               </td>
@@ -904,18 +943,21 @@ export default function AdminPortal() {
                             />
                             <YAxis
                               tick={{ fontSize: 11 }}
+                              tickFormatter={(v) => formatAggregateMlRaw(v, 1)}
+                              width={64}
                               label={{
-                                value: 'Units / Day',
+                                value: 'Volume / Day (spirits eq.)',
                                 angle: -90,
                                 position: 'insideLeft',
+                                offset: 4,
                                 style: { fontSize: 11, fill: '#5B6760' },
                               }}
                             />
-                            <Tooltip />
+                            <Tooltip formatter={(val, name) => [formatAggregateMlRaw(val, 2), name]} />
                             <Legend verticalAlign="top" height={28} />
                             <Area
                               type="monotone"
-                              dataKey="upper_bound_units"
+                              dataKey="upper_bound_ml"
                               stroke="#A3BAA8"
                               fill="#C7D6CA"
                               fillOpacity={0.28}
@@ -923,7 +965,7 @@ export default function AdminPortal() {
                             />
                             <Area
                               type="monotone"
-                              dataKey="predicted_units"
+                              dataKey="predicted_ml"
                               stroke="#133429"
                               fill="#40916C"
                               fillOpacity={0.32}
@@ -945,7 +987,7 @@ export default function AdminPortal() {
                       Citizen Disputes &amp; Appeals ({disputes.length})
                     </h2>
                     <p className="mt-0.5 text-xs text-charcoal-600 dark:text-sage-300">
-                      Human review required for every dispute; optionally restore allowance units when upheld.
+                      Human review required for every dispute; optionally restore allowance ml when upheld.
                     </p>
                   </div>
                   {disputes.length === 0 ? (
@@ -978,7 +1020,7 @@ export default function AdminPortal() {
                               <strong>Linked Transaction:</strong>{' '}
                               <span className="font-mono font-semibold">{d.transaction_ref}</span> ·{' '}
                               {formatShortDate(d.transaction_occurred_at)} · {d.transaction_zone || '—'} ·{' '}
-                              <strong>{Number(d.transaction_units || 0).toFixed(1)} u</strong> ·{' '}
+                              <strong>{formatMl(d.transaction_units)}</strong> ·{' '}
                               <span className="capitalize">{String(d.transaction_status || '').replace(/_/g, ' ')}</span>
                             </div>
                           )}
@@ -1010,7 +1052,7 @@ export default function AdminPortal() {
                           {d.resolution_note && (
                             <p className="mt-3 rounded-xl border border-emerald-200/80 bg-emerald-50/60 px-3 py-2 text-xs text-emerald-900 dark:border-emerald-900/50 dark:bg-emerald-950/30 dark:text-emerald-200">
                               <strong>Resolution note:</strong> {d.resolution_note}
-                              {d.units_restored ? ' · Allowance units restored.' : ''}
+                              {d.units_restored ? ' · Allowance ml restored.' : ''}
                             </p>
                           )}
 
@@ -1029,7 +1071,7 @@ export default function AdminPortal() {
                                       }
                                       className="accent-[#0B3423]"
                                     />
-                                    Restore {Number(d.transaction_units || 0).toFixed(1)} u to citizen allowance
+                                    Restore {formatMl(d.transaction_units)} to citizen allowance
                                   </span>
                                   <span className="inline-flex items-center gap-1.5">
                                     <input
@@ -1041,7 +1083,7 @@ export default function AdminPortal() {
                                       }
                                       className="accent-[#0B3423]"
                                     />
-                                    Mark verified — units remain counted
+                                    Mark verified — allowance remains counted
                                   </span>
                                 </label>
                               )}
@@ -1131,51 +1173,60 @@ export default function AdminPortal() {
 
                     <div className="grid gap-4 sm:grid-cols-3">
                       <div>
-                        <label className="mb-1 block text-xs font-semibold">Daily (units)</label>
+                        <label className="mb-1 block text-xs font-semibold">Daily (ml eq.)</label>
                         <input
                           type="number"
-                          step="0.5"
-                          min="0.5"
+                          step="30"
+                          min="30"
                           required
-                          value={policyForm.daily_limit_units}
+                          value={policyForm.daily_limit_ml}
                           onChange={(e) =>
-                            setPolicyForm((p) => ({ ...p, daily_limit_units: e.target.value }))
+                            setPolicyForm((p) => ({ ...p, daily_limit_ml: e.target.value }))
                           }
                           className="w-full rounded-xl border border-sage-200 bg-white px-3 py-2 text-sm tabular-nums dark:border-charcoal-600 dark:bg-charcoal-900"
                         />
                       </div>
                       <div>
-                        <label className="mb-1 block text-xs font-semibold">Weekly (units)</label>
+                        <label className="mb-1 block text-xs font-semibold">Weekly (ml eq.)</label>
                         <input
                           type="number"
-                          step="0.5"
-                          min="0.5"
+                          step="30"
+                          min="30"
                           required
-                          value={policyForm.weekly_limit_units}
+                          value={policyForm.weekly_limit_ml}
                           onChange={(e) =>
-                            setPolicyForm((p) => ({ ...p, weekly_limit_units: e.target.value }))
+                            setPolicyForm((p) => ({ ...p, weekly_limit_ml: e.target.value }))
                           }
                           className="w-full rounded-xl border border-sage-200 bg-white px-3 py-2 text-sm tabular-nums dark:border-charcoal-600 dark:bg-charcoal-900"
                         />
                       </div>
                       <div>
-                        <label className="mb-1 block text-xs font-semibold">Monthly (units)</label>
+                        <label className="mb-1 block text-xs font-semibold">Monthly (ml eq.)</label>
                         <input
                           type="number"
-                          step="0.5"
-                          min="0.5"
+                          step="30"
+                          min="30"
                           required
-                          value={policyForm.monthly_limit_units}
+                          value={policyForm.monthly_limit_ml}
                           onChange={(e) =>
-                            setPolicyForm((p) => ({ ...p, monthly_limit_units: e.target.value }))
+                            setPolicyForm((p) => ({ ...p, monthly_limit_ml: e.target.value }))
                           }
                           className="w-full rounded-xl border border-sage-200 bg-white px-3 py-2 text-sm tabular-nums dark:border-charcoal-600 dark:bg-charcoal-900"
                         />
                       </div>
                     </div>
-                    <p className="text-[11px] text-charcoal-500 dark:text-sage-300">
-                      Rule enforced: Daily &le; Weekly &le; Monthly.
-                    </p>
+                    <div className="space-y-1.5">
+                      <p className="text-[11px] font-medium text-[#0B3423] dark:text-marigold-300">
+                        Daily cap ({formatMlRaw(Number(policyForm.daily_limit_ml) || 0)}):{' '}
+                        {getFitLine(Number(policyForm.daily_limit_ml) || 0, lang)}
+                      </p>
+                      <p className="text-[11px] text-charcoal-500 dark:text-sage-300">
+                        Rule enforced: Daily &le; Weekly &le; Monthly · {volumeTooltip}.
+                      </p>
+                      <p className="text-[11px] leading-relaxed text-charcoal-500 dark:text-sage-300">
+                        Illustrative demo caps informed by international adult low-risk benchmarks (~300–500 ml/week spirits eq.) and rounded to real sealed retail packs (180 ml Quarter). Not medical advice — voluntary lower caps available anytime.
+                      </p>
+                    </div>
                     <div>
                       <label className="mb-1 block text-xs font-semibold">
                         Reason for Change (required)
@@ -1216,8 +1267,8 @@ export default function AdminPortal() {
                             </span>
                           </div>
                           <div className="mt-1 font-mono text-[11px] text-charcoal-700 dark:text-sage-200">
-                            Daily {h.daily_limit_units} u · Weekly {h.weekly_limit_units} u · Monthly{' '}
-                            {h.monthly_limit_units} u
+                            Daily {formatMl(h.daily_limit_units)} · Weekly {formatMl(h.weekly_limit_units)} · Monthly{' '}
+                            {formatMl(h.monthly_limit_units)}
                           </div>
                           <p className="mt-1 text-[11px] text-charcoal-600 dark:text-sage-300">
                             {h.change_reason}

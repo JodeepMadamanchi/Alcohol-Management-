@@ -14,7 +14,9 @@ import {
 } from 'lucide-react';
 import { apiRequest, ROLE_ROUTES } from '../api/client';
 import { useAuth } from '../context/AuthContext';
+import { useLanguage } from '../i18n';
 import { BrandMark } from '../components/ui/BrandMark';
+import { LanguageToggle } from '../components/ui/LanguageToggle';
 import { ThemeToggle } from '../components/ui/ThemeToggle';
 
 const FALLBACK_DEMO_ACCOUNTS = [
@@ -72,6 +74,7 @@ export default function LoginPage() {
   const location = useLocation();
   const initialTab = location.state?.initialTab || null;
   const { login, user } = useAuth();
+  const { t } = useLanguage();
 
   const [demoAccounts, setDemoAccounts] = useState(FALLBACK_DEMO_ACCOUNTS);
   const [backendOnline, setBackendOnline] = useState(true);
@@ -156,14 +159,15 @@ export default function LoginPage() {
           <Link to="/" className="focus:outline-none">
             <BrandMark />
           </Link>
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2.5">
             <Link
               to="/"
               className="inline-flex items-center gap-1.5 text-xs font-semibold text-forest-700 hover:text-forest-900 dark:text-sage-200 dark:hover:text-cream-50"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
-              Back to Home
+              {t('nav.backHome')}
             </Link>
+            <LanguageToggle />
             <ThemeToggle />
           </div>
         </div>
@@ -312,7 +316,13 @@ export default function LoginPage() {
                     <ArrowRight className="h-4 w-4 text-sage-400 transition group-hover:translate-x-0.5 group-hover:text-forest-900 dark:group-hover:text-marigold-300" />
                   </div>
                   <div className="mt-4 text-base font-bold text-forest-900 dark:text-cream-50">
-                    {meta.label}
+                    {acct.role === 'citizen'
+                      ? t('portal.citizen')
+                      : acct.role === 'shopkeeper'
+                        ? t('portal.shopkeeper')
+                        : acct.role === 'government_admin'
+                          ? t('portal.adminTitle')
+                          : t('portal.healthcare')}
                   </div>
                   <div className="mt-1 text-xs leading-relaxed text-charcoal-600 dark:text-sage-200/80">
                     {meta.hint}

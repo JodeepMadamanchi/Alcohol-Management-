@@ -53,16 +53,16 @@ const FICTIONAL_SHOPS = [
 ];
 
 const FICTIONAL_PRODUCTS = [
-  ['PRD-BR-01', 'Deccan Crisp Lager (330ml)', 'beer', 330, 4.8, 1.0, 145.0],
-  ['PRD-BR-02', 'Nandi Amber Ale (500ml)', 'beer', 500, 5.5, 1.75, 220.0],
-  ['PRD-BR-03', 'Cauvery Wheat Beer (330ml)', 'beer', 330, 4.5, 1.0, 165.0],
-  ['PRD-WN-01', 'Nandi Hills Red Wine (187ml)', 'wine', 187, 12.5, 1.5, 310.0],
-  ['PRD-WN-02', 'Kaveri Reserve White (187ml)', 'wine', 187, 11.5, 1.4, 330.0],
-  ['PRD-SP-01', 'Malnad Classic Whisky (90ml)', 'spirits', 90, 42.8, 2.0, 260.0],
-  ['PRD-SP-02', 'Western Ghats Gin (90ml)', 'spirits', 90, 40.0, 1.9, 290.0],
-  ['PRD-SP-03', 'Coastal Spice Rum (90ml)', 'spirits', 90, 42.8, 2.0, 210.0],
-  ['PRD-RT-01', 'Citrus Botanical Spritz (275ml)', 'ready_to_drink', 275, 5.0, 0.9, 180.0],
-  ['PRD-RT-02', 'Ginger Lime Cooler (275ml)', 'ready_to_drink', 275, 4.5, 0.8, 170.0],
+  ['PRD-BR-01', '330 ml Mild Beer (Can)', 'beer', 330, 5.0, 1.3, 145.0],
+  ['PRD-BR-02', '500 ml Strong Beer (Can)', 'beer', 500, 8.0, 3.1, 220.0],
+  ['PRD-BR-03', '650 ml Mild Beer (Bottle)', 'beer', 650, 5.0, 2.53, 195.0],
+  ['PRD-WN-01', '375 ml Wine (Half)', 'wine', 375, 12.0, 3.5, 420.0],
+  ['PRD-WN-02', '750 ml Wine (Bottle)', 'wine', 750, 12.0, 7.0, 790.0],
+  ['PRD-SP-01', '90 ml Spirits (Nip)', 'spirits', 90, 42.8, 3.0, 240.0],
+  ['PRD-SP-02', '180 ml Spirits (Quarter)', 'spirits', 180, 42.8, 6.0, 450.0],
+  ['PRD-SP-03', '375 ml Spirits (Half)', 'spirits', 375, 42.8, 12.5, 880.0],
+  ['PRD-RT-01', '330 ml Strong Beer (Can)', 'beer', 330, 8.0, 2.07, 175.0],
+  ['PRD-RT-02', '500 ml Mild Beer (Can)', 'beer', 500, 5.0, 1.93, 180.0],
 ];
 
 const FICTIONAL_CITIZEN_NAMES = [
@@ -276,9 +276,9 @@ export function getConfig() {
     jwtIssuer: 'civitrack-demo-api',
     accessTokenExpireMinutes: parseNum(process.env.ACCESS_TOKEN_EXPIRE_MINUTES, 720),
     healthcareMinCohortSize: Math.max(2, Math.floor(parseNum(process.env.HEALTHCARE_MIN_COHORT_SIZE, 5))),
-    defaultDailyLimitUnits: parseNum(process.env.DEFAULT_DAILY_LIMIT_UNITS, 4.0),
-    defaultWeeklyLimitUnits: parseNum(process.env.DEFAULT_WEEKLY_LIMIT_UNITS, 14.0),
-    defaultMonthlyLimitUnits: parseNum(process.env.DEFAULT_MONTHLY_LIMIT_UNITS, 45.0),
+    defaultDailyLimitUnits: parseNum(process.env.DEFAULT_DAILY_LIMIT_UNITS, 6.0),
+    defaultWeeklyLimitUnits: parseNum(process.env.DEFAULT_WEEKLY_LIMIT_UNITS, 18.0),
+    defaultMonthlyLimitUnits: parseNum(process.env.DEFAULT_MONTHLY_LIMIT_UNITS, 60.0),
   };
 }
 
@@ -489,8 +489,8 @@ function seedStore(store, daysOfHistory = 180) {
     age_band: '25-34',
     district: 'Bengaluru Urban',
     zone: 'Indiranagar',
-    voluntary_daily_limit_units: 3.5,
-    voluntary_weekly_limit_units: 12.0,
+    voluntary_daily_limit_units: 6.0,
+    voluntary_weekly_limit_units: 18.0,
     voluntary_monthly_limit_units: null,
     last_weekly_limit_increase_at: null,
     share_anonymised_trends: true,
@@ -614,32 +614,32 @@ function seedStore(store, daysOfHistory = 180) {
     }
   }
 
-  // Deterministic 30-day history for primary demo citizen (all placed in 07:00–15:30 UTC = 12:30 PM–9:00 PM IST
-  // so every IST display date matches the YYYYMMDD embedded inside TXN-SIM-YYYYMMDD-...):
-  // - Last 24h: 1.0 u used => 2.5 u remaining (of 3.5 u voluntary daily cap)
-  // - Last 7d: 4.9 u used (1.0 + 1.0 + 2.0 + 0.9) => 7.1 u remaining (of 12.0 u voluntary weekly cap)
-  // - Last 30d: 17.7 u used (4.9 + 12.8) => 27.3 u remaining (of 45.0 u common monthly cap)
+  // Deterministic 30-day history for primary demo citizen (1 u = 30 ml spirits eq., 42.8% ABV;
+  // all placed in 07:00–15:30 UTC = 12:30 PM–9:00 PM IST inside Karnataka CL-2 retail hours):
+  // - Last 24h: 3.0 u (90 ml Nip) used => 90 ml remaining (of 180 ml / 6.0 u daily cap)
+  // - Last 7d: 8.13 u (244 ml eq.: 90 + 39 + 76 + 39) => 296 ml remaining (of 540 ml / 18.0 u weekly cap)
+  // - Last 30d: deterministic count across 16 rows (~1,039 ml used => 761 ml remaining of 1,800 ml / 60.0 u monthly cap)
   const makeIstEveningDate = (daysAgo, utcHour, utcMinute) => {
     const base = new Date(DEMO_REF_DAY - daysAgo * 86400 * 1000);
     return new Date(Date.UTC(base.getUTCFullYear(), base.getUTCMonth(), base.getUTCDate(), utcHour, utcMinute, 0));
   };
-  // Today's 1.0 u purchase anchored at baseDemoDate + 0d, 07:45 UTC (1:15 PM IST)
+  // Today's 90 ml Spirits (Nip) purchase anchored at baseDemoDate + 0d, 07:45 UTC (1:15 PM IST)
   const todaySeedTime = makeIstEveningDate(0, 7, 45);
-  addTxn(primaryProfile, store.shops[0], todaySeedTime, [[store.products[0], 1]]);
-  const fourDaysAgoTxn = addTxn(primaryProfile, store.shops[0], makeIstEveningDate(4, 13, 15), [[store.products[8], 1]]);
+  addTxn(primaryProfile, store.shops[0], todaySeedTime, [[store.products[5], 1]]);
+  const fourDaysAgoTxn = addTxn(primaryProfile, store.shops[0], makeIstEveningDate(4, 13, 15), [[store.products[0], 1]]);
   for (const [daysAgo, utcHour, utcMinute, prodIdx, qty, shopIdx] of [
-    [8, 10, 20, 9, 1, 1],   // 0.8 u (outside 7d, inside 30d)
-    [10, 12, 45, 0, 1, 0],  // 1.0 u
-    [12, 11, 10, 8, 1, 3],  // 0.9 u
-    [14, 14, 5, 2, 1, 0],   // 1.0 u
-    [16, 13, 30, 3, 1, 0],  // 1.5 u
-    [18, 9, 50, 9, 1, 1],   // 0.8 u
-    [20, 12, 15, 0, 1, 0],  // 1.0 u
-    [22, 11, 40, 4, 1, 3],  // 1.4 u
-    [24, 13, 5, 0, 1, 0],   // 1.0 u
-    [25, 10, 35, 8, 1, 1],  // 0.9 u
-    [27, 14, 25, 3, 1, 0],  // 1.5 u
-    [29, 12, 55, 2, 1, 0],  // 1.0 u
+    [8, 10, 20, 9, 1, 1],   // 500 ml Mild Beer (58 ml eq.)
+    [10, 12, 45, 0, 1, 0],  // 330 ml Mild Beer (39 ml eq.)
+    [12, 11, 10, 8, 1, 3],  // 330 ml Strong Beer (62 ml eq.)
+    [14, 14, 5, 2, 1, 0],   // 650 ml Mild Beer (76 ml eq.)
+    [16, 13, 30, 3, 1, 0],  // 375 ml Wine Half (105 ml eq.)
+    [18, 9, 50, 9, 1, 1],   // 500 ml Mild Beer (58 ml eq.)
+    [20, 12, 15, 0, 1, 0],  // 330 ml Mild Beer (39 ml eq.)
+    [22, 11, 40, 2, 1, 3],  // 650 ml Mild Beer (76 ml eq.)
+    [24, 13, 5, 0, 1, 0],   // 330 ml Mild Beer (39 ml eq.)
+    [25, 10, 35, 8, 1, 1],  // 330 ml Strong Beer (62 ml eq.)
+    [27, 14, 25, 3, 1, 0],  // 375 ml Wine Half (105 ml eq.)
+    [29, 12, 55, 2, 1, 0],  // 650 ml Mild Beer (76 ml eq.)
   ]) {
     addTxn(primaryProfile, store.shops[shopIdx], makeIstEveningDate(daysAgo, utcHour, utcMinute), [[store.products[prodIdx], qty]]);
   }
@@ -653,12 +653,12 @@ function seedStore(store, daysOfHistory = 180) {
     primaryProfile,
     store.shops[2],
     proxyTime2,
-    [[store.products[5], 1]],
+    [[store.products[2], 1]],
     'flagged',
     'Two purchases across shops ~11.9 km apart within 22 minutes (queued for review).'
   );
 
-  // Scenario B: Unusual high-unit late-evening anomaly (8:48 PM IST)
+  // Scenario B: Unusual high-volume late-evening anomaly (8:48 PM IST)
   const anomalyCitizen = store.citizenProfiles[3];
   const d1 = new Date(now.getTime() - 1 * 86400 * 1000);
   const anomalyTime = new Date(Date.UTC(d1.getUTCFullYear(), d1.getUTCMonth(), d1.getUTCDate(), 15, 18, 0));
@@ -668,7 +668,7 @@ function seedStore(store, daysOfHistory = 180) {
     anomalyTime,
     [[spiritsProducts[0], 2]],
     'flagged',
-    'Unusually high standard units at a late hour compared to 60-day baseline.'
+    'Unusually high volume (180 ml spirits eq.) at a late hour compared to 60-day baseline.'
   );
 
   // Scenario C: Gradual upward trend (7:00 PM IST)
@@ -713,10 +713,10 @@ function seedStore(store, daysOfHistory = 180) {
     score: null,
     model_type: 'unusual_amount_rule',
     explanation_summary:
-      "Flagged for human review: 4.00 standard units purchased at 8:48 PM IST, higher than this account's simulated historical baseline.",
+      "Flagged for human review: 180 ml spirits eq. (2 × 90 ml nip) purchased at 8:48 PM IST, higher than this account's simulated historical baseline.",
     contributing_factors: [
-      'Transaction size: 4.00 standard units (vs. typical 1.0–1.5 u baseline)',
-      "Within the 4.0 u common policy cap, but ~3× higher than this account's typical 1.0–1.5 u baseline.",
+      'Transaction size: 180 ml spirits eq. (vs. typical 39–93 ml baseline)',
+      "Within the 180 ml common policy cap, but ~2.5× higher than this account's typical 39–93 ml baseline.",
       'Evening purchase time: 8:48 PM IST',
       'Note: Transparent rule-based review alert only, not an automatic block or penalty.',
     ],
@@ -751,7 +751,7 @@ function seedStore(store, daysOfHistory = 180) {
       transaction_id: fourDaysAgoTxn.id,
       citizen_profile_id: primaryProfile.id,
       reason_category: "Bill amount, time, or shop details don't match",
-      reason: 'Receipt from Indiranagar shows 0.9 u billed at 6:45 PM IST; checking ledger entry.',
+      reason: 'Receipt from Indiranagar shows 39 ml eq. (330 ml Mild Beer) billed at 6:45 PM IST; checking ledger entry.',
       proof_filename: 'indiranagar-receipt-demo.jpg',
       units_restored: false,
       status: 'under_review',

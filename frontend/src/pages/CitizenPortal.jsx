@@ -50,6 +50,17 @@ import {
   useEventRequests,
 } from '../context/EventRequestsContext';
 import { DemoDateControl } from '../components/ui/DemoDateControl';
+import { useLanguage } from '../i18n';
+import {
+  describeTransactionPack,
+  formatMl,
+  formatMlRaw,
+  getFitLine,
+  mlToUnits,
+  unitsToMl,
+  VOLUME_TOOLTIP_EN,
+  VOLUME_TOOLTIP_KN,
+} from '../utils/volumeDisplay';
 
 const COUNTABLE_STATUSES = new Set(['completed', 'flagged', 'disputed']);
 
@@ -238,15 +249,15 @@ function computeMonitoredRules(transactions, standardDailyCap, eventRequests) {
   };
 }
 
-const NAV_ITEMS = [
-  { id: 'overview', label: 'Overview', icon: LayoutDashboard },
-  { id: 'history', label: '30-Day History', icon: History },
-  { id: 'alerts', label: 'Alerts & Disputes', icon: AlertTriangle },
-  { id: 'limits', label: 'Voluntary Limits', icon: SlidersHorizontal },
-  { id: 'events', label: 'Event Requests', icon: CalendarPlus },
-  { id: 'support', label: 'Support & Referrals', icon: HeartHandshake },
-  { id: 'notifications', label: 'Notifications', icon: Bell },
-  { id: 'privacy', label: 'Privacy', icon: ShieldCheck },
+const NAV_ITEMS_DEF = [
+  { id: 'overview', key: 'cit.overview', icon: LayoutDashboard },
+  { id: 'history', key: 'cit.history', icon: History },
+  { id: 'alerts', key: 'cit.alerts', icon: AlertTriangle },
+  { id: 'limits', key: 'cit.limits', icon: SlidersHorizontal },
+  { id: 'events', key: 'cit.events', icon: CalendarPlus },
+  { id: 'support', key: 'cit.support', icon: HeartHandshake },
+  { id: 'notifications', key: 'cit.notifications', icon: Bell },
+  { id: 'privacy', key: 'cit.privacy', icon: ShieldCheck },
 ];
 
 const DISPUTE_REASONS = [
@@ -274,6 +285,7 @@ function formatIst(iso) {
 }
 
 export default function CitizenPortal() {
+  const { lang, t } = useLanguage();
   const {
     unifiedToken,
     activeDemoDate,
@@ -285,6 +297,11 @@ export default function CitizenPortal() {
     markEventNotificationRead,
     markAllEventNotificationsRead,
   } = useEventRequests();
+  const navItems = useMemo(
+    () => NAV_ITEMS_DEF.map((item) => ({ id: item.id, label: t(item.key), icon: item.icon })),
+    [t]
+  );
+  const volumeTooltip = lang === 'kn' ? VOLUME_TOOLTIP_KN : VOLUME_TOOLTIP_EN;
   const [tab, setTab] = useState('overview');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -349,9 +366,9 @@ export default function CitizenPortal() {
 
       const eff = dashRes.usage.effective_limits;
       setLimitForm({
-        daily: String(eff.daily_limit_units),
-        weekly: String(eff.weekly_limit_units),
-        monthly: String(eff.monthly_limit_units),
+        daily: String(unitsToMl(eff.daily_limit_units)),
+        weekly: String(unitsToMl(eff.weekly_limit_units)),
+        monthly: String(unitsToMl(eff.monthly_limit_units)),
       });
       setPrivacyForm({
         share_anonymised_trends: dashRes.profile.share_anonymised_trends,
@@ -369,16 +386,19 @@ export default function CitizenPortal() {
   }, [loadAll]);
 
   const weeklyCooldown = dashboard?.weekly_limit_cooldown || null;
-  const currentWeeklyLimit = dashboard?.usage?.effective_limits?.weekly_limit_units ?? null;
-  const parsedWeeklyInput = limitForm.weekly === '' ? NaN : Number(limitForm.weekly);
+  const currentWeeklyLimitMl =
+    dashboard?.usage?.effective_limits?.weekly_limit_units != null
+      ? unitsToMl(dashboard.usage.effective_limits.weekly_limit_units)
+      : null;
+  const parsedWeeklyInputMl = limitForm.weekly === '' ? NaN : Number(limitForm.weekly);
   const isWeeklyIncrease =
-    currentWeeklyLimit !== null &&
-    Number.isFinite(parsedWeeklyInput) &&
-    Math.round((parsedWeeklyInput - currentWeeklyLimit) * 100) / 100 > 0;
+    currentWeeklyLimitMl !== null &&
+    Number.isFinite(parsedWeeklyInputMl) &&
+    parsedWeeklyInputMl - currentWeeklyLimitMl > 0;
   const isWeeklyDecrease =
-    currentWeeklyLimit !== null &&
-    Number.isFinite(parsedWeeklyInput) &&
-    Math.round((parsedWeeklyInput - currentWeeklyLimit) * 100) / 100 < 0;
+    currentWeeklyLimitMl !== null &&
+    Number.isFinite(parsedWeeklyInputMl) &&
+    parsedWeeklyInputMl - currentWeeklyLimitMl < 0;
   const nextWeeklyIncreaseLabel = weeklyCooldown?.next_increase_allowed_at
     ? new Date(weeklyCooldown.next_increase_allowed_at).toLocaleString()
     : null;
@@ -398,9 +418,9 @@ export default function CitizenPortal() {
       const res = await apiRequest('/api/citizen/limits', {
         method: 'PUT',
         body: JSON.stringify({
-          voluntary_daily_limit_units: Number(limitForm.daily),
-          voluntary_weekly_limit_units: Number(limitForm.weekly),
-          voluntary_monthly_limit_units: Number(limitForm.monthly),
+          voluntary_daily_limit_units: mlToUnits(Number(limitForm.daily)),
+          voluntary_weekly_limit_units: mlToUnits(Number(limitForm.weekly)),
+          voluntary_monthly_limit_units: mlToUnits(Number(limitForm.monthly)),
         }),
       });
       if (isWeeklyIncrease && res?.weekly_limit_cooldown?.next_increase_allowed_at) {
@@ -443,7 +463,7 @@ export default function CitizenPortal() {
       setDisputeReason('');
       setDisputeTxnId('');
       setDisputeProofFile(null);
-      setSuccess('Alert dispute submitted for human review (0 u charged).');
+      setSuccess('Alert dispute submitted for human review (0 ml charged).');
       return;
     }
     try {
@@ -484,7 +504,7 @@ export default function CitizenPortal() {
     setDisputeReasonCategory('Repeated face-match failure (not me)');
     setDisputeTxnId('alert:face-match');
     setDisputeReason(
-      `I did not attempt these 3 failed live face-match checks on token ${unifiedToken} (0 u charged). Please review.`
+      `I did not attempt these 3 failed live face-match checks on token ${unifiedToken} (0 ml charged). Please review.`
     );
     const el = document.getElementById('dispute-form-card');
     el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -612,7 +632,7 @@ export default function CitizenPortal() {
         className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-[#E5E3DA] bg-[#FAF9F5] px-3 py-1.5 text-[11px] font-semibold text-charcoal-600 transition hover:bg-[#F3F2EC] hover:text-[#0B3423] dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-sage-300 dark:hover:bg-charcoal-700"
       >
         <ArrowLeftRight className="h-3 w-3" />
-        Switch to Shopkeeper Portal
+        {t('nav.switchShopkeeper')}
       </Link>
     </div>
   );
@@ -621,9 +641,9 @@ export default function CitizenPortal() {
     () =>
       computeAllowanceMath({
         transactions,
-        standardDailyCap: Number(dashboard?.usage?.effective_limits?.daily_limit_units ?? 3.5),
-        weeklyCap: Number(dashboard?.usage?.effective_limits?.weekly_limit_units ?? 12),
-        monthlyCap: Number(dashboard?.usage?.effective_limits?.monthly_limit_units ?? 45),
+        standardDailyCap: Number(dashboard?.usage?.effective_limits?.daily_limit_units ?? 6.0),
+        weeklyCap: Number(dashboard?.usage?.effective_limits?.weekly_limit_units ?? 18.0),
+        monthlyCap: Number(dashboard?.usage?.effective_limits?.monthly_limit_units ?? 60.0),
         activeTodayApproved,
         dailyUsedUnitsOverride: dailyUsedUnits,
         activeDemoDate,
@@ -666,32 +686,35 @@ export default function CitizenPortal() {
   const allowanceChart = dashboard
     ? [
         {
-          period: 'Daily',
-          Used: effectiveDailyUsedToday,
-          Remaining: effectiveDailyRemainingToday,
+          period: lang === 'kn' ? 'ದೈನಂದಿನ' : 'Daily',
+          Used: unitsToMl(effectiveDailyUsedToday),
+          Remaining: unitsToMl(effectiveDailyRemainingToday),
         },
         {
-          period: 'Weekly',
-          Used: weeklyUsedVal,
-          Remaining: weeklyRemainingVal,
+          period: lang === 'kn' ? 'ಸಾಪ್ತಾಹಿಕ' : 'Weekly',
+          Used: unitsToMl(weeklyUsedVal),
+          Remaining: unitsToMl(weeklyRemainingVal),
         },
         {
-          period: 'Monthly',
-          Used: monthlyUsedVal,
-          Remaining: monthlyRemainingVal,
+          period: lang === 'kn' ? 'ಮಾಸಿಕ' : 'Monthly',
+          Used: unitsToMl(monthlyUsedVal),
+          Remaining: unitsToMl(monthlyRemainingVal),
         },
       ]
     : [];
 
+  const maxBuyableMl = unitsToMl(maxBuyableNow);
+  const fitLineText = getFitLine(maxBuyableMl, lang);
+
   return (
     <PortalShell
-      title="Citizen Portal"
+      title={t('portal.citizen')}
       subtitle={
         dashboard
           ? `${unifiedToken} · ${dashboard.profile.zone}`
           : `${unifiedToken} · Your personal allowance, 30-day history & voluntary support`
       }
-      navItems={NAV_ITEMS}
+      navItems={navItems}
       activeTab={tab}
       onTabChange={handleTabChange}
       footerExtra={shopkeeperSwitcher}
@@ -709,38 +732,48 @@ export default function CitizenPortal() {
           <>
             {tab === 'overview' && (
               <div className="space-y-6">
-                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                  <StatCard
-                    accent
-                    label="Daily Remaining"
-                    value={`${effectiveDailyRemainingToday.toFixed(1)} u`}
-                    helper={
-                      eventCapActive ? (
-                        <span className="whitespace-nowrap">
-                          {activeTodayApproved.refId} · {effectiveDailyCapToday.toFixed(1)} u Event Cap
-                        </span>
-                      ) : (
-                        `of ${dashboard.usage.effective_limits.daily_limit_units} units cap`
-                      )
-                    }
-                    icon={ShieldCheck}
-                  />
-                  <StatCard
-                    label="Weekly Remaining"
-                    value={`${weeklyRemainingVal.toFixed(1)} u`}
-                    helper={`of ${allowanceMath.weeklyCap.toFixed(1)} units cap`}
-                  />
-                  <StatCard
-                    label="Monthly Remaining"
-                    value={`${monthlyRemainingVal.toFixed(1)} u`}
-                    helper={`of ${allowanceMath.monthlyCap.toFixed(1)} units cap`}
-                  />
-                  <StatCard
-                    label="30-Day Purchases"
-                    value={`${dashboard.counts.transactions_30d} ${dashboard.counts.transactions_30d === 1 ? 'transaction' : 'transactions'}`}
-                    helper={`${dashboard.counts.open_disputes} open dispute(s)`}
-                    icon={History}
-                  />
+                <div className="space-y-3">
+                  <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                    <StatCard
+                      accent
+                      label={t('cit.dailyRemaining')}
+                      value={formatMl(effectiveDailyRemainingToday)}
+                      helper={
+                        eventCapActive ? (
+                          <span className="whitespace-nowrap">
+                            {activeTodayApproved.refId} · {formatMl(effectiveDailyCapToday)} Event Cap
+                          </span>
+                        ) : (
+                          `of ${formatMl(dashboard.usage.effective_limits.daily_limit_units)} cap`
+                        )
+                      }
+                      icon={ShieldCheck}
+                    />
+                    <StatCard
+                      label={t('cit.weeklyRemaining')}
+                      value={formatMl(weeklyRemainingVal)}
+                      helper={`of ${formatMl(allowanceMath.weeklyCap)} cap`}
+                    />
+                    <StatCard
+                      label={t('cit.monthlyRemaining')}
+                      value={formatMl(monthlyRemainingVal)}
+                      helper={`of ${formatMl(allowanceMath.monthlyCap)} cap`}
+                    />
+                    <StatCard
+                      label={t('cit.purchases30d')}
+                      value={`${dashboard.counts.transactions_30d} ${dashboard.counts.transactions_30d === 1 ? 'transaction' : 'transactions'}`}
+                      helper={`${dashboard.counts.open_disputes} open dispute(s)`}
+                      icon={History}
+                    />
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#DCE5DF] bg-[#F4F8F5] px-4 py-2.5 text-xs dark:border-charcoal-700 dark:bg-charcoal-900">
+                    <span className="font-semibold text-[#0B3423] dark:text-emerald-200">
+                      {fitLineText}
+                    </span>
+                    <span className="text-[11px] text-charcoal-600 dark:text-sage-300">
+                      {volumeTooltip}
+                    </span>
+                  </div>
                 </div>
 
                 {/* Event Vault · 1-Day Approved Limits */}
@@ -749,7 +782,7 @@ export default function CitizenPortal() {
                     <div className="flex flex-wrap items-center gap-2.5">
                       <h2 className="flex items-center gap-2 text-base font-bold text-[#0B3423] dark:text-cream-50">
                         <CalendarCheck2 className="h-4.5 w-4.5 text-[#0B3423] dark:text-marigold-300" />
-                        Event Vault · 1-Day Approved Limits
+                        {t('cit.eventVaultTitle')}
                       </h2>
                       <span className="inline-flex items-center rounded-full border border-[#E5E3DA] bg-[#FAF9F5] px-2.5 py-0.5 text-[11px] font-semibold text-charcoal-700 dark:border-charcoal-600 dark:bg-charcoal-900 dark:text-sage-200">
                         {approvedVaultCount} Approved · {pendingVaultCount} Pending
@@ -760,7 +793,7 @@ export default function CitizenPortal() {
                       onClick={() => setTab('events')}
                       className="inline-flex items-center gap-1.5 rounded-full border border-[#0B3423]/25 bg-white px-3.5 py-1.5 text-xs font-semibold text-[#0B3423] transition hover:bg-[#F1F5F2] dark:border-charcoal-600 dark:bg-charcoal-900 dark:text-cream-100 dark:hover:bg-charcoal-700"
                     >
-                      Open Event Requests
+                      {t('cit.openEvents')}
                     </button>
                   </div>
 
@@ -787,7 +820,7 @@ export default function CitizenPortal() {
                             Standard Daily Cap
                           </div>
                           <div className="mt-0.5 text-lg font-extrabold tabular-nums text-charcoal-700 dark:text-sage-200">
-                            {standardDailyCap.toFixed(1)} u
+                            {formatMl(standardDailyCap)}
                           </div>
                         </div>
                         <div className="rounded-xl border border-[#0B3423]/20 bg-white px-3.5 py-2.5 dark:border-emerald-900/60 dark:bg-charcoal-900">
@@ -795,7 +828,7 @@ export default function CitizenPortal() {
                             Reviewer Accepted Cap
                           </div>
                           <div className="mt-0.5 text-lg font-extrabold tabular-nums text-[#0B3423] dark:text-cream-50">
-                            {effectiveDailyCapToday.toFixed(1)} u
+                            {formatMl(effectiveDailyCapToday)}
                           </div>
                         </div>
                         <div className="rounded-xl border border-emerald-200 bg-white px-3.5 py-2.5 dark:border-emerald-900/60 dark:bg-charcoal-900">
@@ -803,31 +836,35 @@ export default function CitizenPortal() {
                             Remaining Today
                           </div>
                           <div className="mt-0.5 text-lg font-extrabold tabular-nums text-emerald-800 dark:text-emerald-200">
-                            {effectiveDailyRemainingToday.toFixed(1)} u left
+                            {formatMl(effectiveDailyRemainingToday)} left
                           </div>
                         </div>
                       </div>
 
                       {limitedByWeekly && (
                         <div className="mt-2.5 rounded-xl border border-amber-300/70 bg-amber-50/90 px-3 py-2 text-[11px] font-medium text-amber-950 tabular-nums dark:border-amber-800/60 dark:bg-amber-950/35 dark:text-amber-200">
-                          Event cap gives <strong>{effectiveDailyRemainingToday.toFixed(1)} u</strong> daily · Actual max buyable now:{' '}
-                          <strong>{maxBuyableNow.toFixed(1)} u</strong> (limited by weekly cap).
+                          Event cap gives <strong>{formatMl(effectiveDailyRemainingToday)}</strong> daily · Actual max buyable now:{' '}
+                          <strong>{formatMl(maxBuyableNow)}</strong> (limited by weekly cap).
                         </div>
                       )}
                       {limitedByMonthly && (
                         <div className="mt-2.5 rounded-xl border border-amber-300/70 bg-amber-50/90 px-3 py-2 text-[11px] font-medium text-amber-950 tabular-nums dark:border-amber-800/60 dark:bg-amber-950/35 dark:text-amber-200">
-                          Event cap gives <strong>{effectiveDailyRemainingToday.toFixed(1)} u</strong> daily · Actual max buyable now:{' '}
-                          <strong>{maxBuyableNow.toFixed(1)} u</strong> (limited by monthly cap).
+                          Event cap gives <strong>{formatMl(effectiveDailyRemainingToday)}</strong> daily · Actual max buyable now:{' '}
+                          <strong>{formatMl(maxBuyableNow)}</strong> (limited by monthly cap).
                         </div>
                       )}
 
-                      <p className="mt-2.5 text-[11px] font-medium text-charcoal-600 dark:text-sage-300">
+                      <p className="mt-2 text-[11px] font-semibold text-[#0B3423] dark:text-emerald-300">
+                        {fitLineText}
+                      </p>
+
+                      <p className="mt-1.5 text-[11px] font-medium text-charcoal-600 dark:text-sage-300">
                         Permanent daily/weekly/monthly caps stay unchanged · Resets tomorrow.
                       </p>
                     </div>
                   ) : (
                     <div className="rounded-xl border border-[#E5E3DA] bg-[#FAF9F5] px-4 py-3 text-xs text-charcoal-600 dark:border-charcoal-700 dark:bg-charcoal-900/60 dark:text-sage-300">
-                      No active 1-day event cap for today. Standard daily cap ({standardDailyCap.toFixed(1)} u) applies.
+                      No active 1-day event cap for today. Standard daily cap ({formatMl(standardDailyCap)}) applies.
                     </div>
                   )}
 
@@ -870,8 +907,8 @@ export default function CitizenPortal() {
                               <span className="text-charcoal-400">·</span>
                               <span className="tabular-nums">
                                 {req.status === 'Approved' && req.approvedDailyCap
-                                  ? `Accepted ${req.approvedDailyCap.toFixed(1)} u`
-                                  : `Requested ${req.requestedUnits.toFixed(1)} u`}
+                                  ? `Accepted ${formatMl(req.approvedDailyCap)}`
+                                  : `Requested ${formatMl(req.requestedUnits)}`}
                               </span>
                             </div>
                             <span
@@ -892,10 +929,10 @@ export default function CitizenPortal() {
                     <div className="mb-4 flex items-center justify-between gap-2">
                       <div>
                         <h2 className="text-base font-bold text-forest-900 dark:text-cream-50">
-                          Remaining Allowance vs. Usage
+                          {t('cit.remainingVsUsage')}
                         </h2>
                         <p className="text-xs text-charcoal-600 dark:text-sage-300">
-                          Demo policy v{dashboard.common_policy.version} (illustrative only)
+                          Demo policy v{dashboard.common_policy.version} (ml · spirits 42.8% eq.)
                         </p>
                       </div>
                       {dashboard.usage.effective_limits.has_voluntary_override && (
@@ -919,8 +956,8 @@ export default function CitizenPortal() {
                         <BarChart data={allowanceChart}>
                           <CartesianGrid strokeDasharray="3 3" stroke="#C7D6CA" opacity={0.45} />
                           <XAxis dataKey="period" tick={{ fontSize: 12 }} />
-                          <YAxis tick={{ fontSize: 12 }} />
-                          <Tooltip />
+                          <YAxis tick={{ fontSize: 12 }} tickFormatter={(v) => `${v} ml`} width={64} />
+                          <Tooltip formatter={(value) => [`${value} ml`, '']} />
                           <Legend verticalAlign="top" height={26} />
                           <Bar dataKey="Used" stackId="a" fill="#D99326" radius={[0, 0, 6, 6]} />
                           <Bar dataKey="Remaining" stackId="a" fill="#2D6A4F" radius={[6, 6, 0, 0]} />
@@ -931,7 +968,7 @@ export default function CitizenPortal() {
 
                   <div className="civic-card p-6 lg:col-span-5">
                     <h2 className="text-base font-bold text-forest-900 dark:text-cream-50">
-                      Policy Transparency
+                      {t('cit.policyTransparency')}
                     </h2>
                     <p className="mt-2 text-xs leading-relaxed text-charcoal-600 dark:text-sage-200/85">
                       {dashboard.common_policy.disclaimer}
@@ -941,46 +978,51 @@ export default function CitizenPortal() {
                         <div className="text-[10px] font-semibold uppercase text-charcoal-600 dark:text-sage-300">
                           Daily
                         </div>
-                        <div className="mt-1 text-lg font-extrabold text-forest-900 dark:text-cream-50">
-                          {dashboard.common_policy.daily_limit_units}
+                        <div className="mt-1 text-base font-extrabold text-forest-900 dark:text-cream-50">
+                          {formatMl(dashboard.common_policy.daily_limit_units)}
                         </div>
                       </div>
                       <div className="rounded-xl bg-sage-50 p-3 dark:bg-charcoal-900">
                         <div className="text-[10px] font-semibold uppercase text-charcoal-600 dark:text-sage-300">
                           Weekly
                         </div>
-                        <div className="mt-1 text-lg font-extrabold text-forest-900 dark:text-cream-50">
-                          {dashboard.common_policy.weekly_limit_units}
+                        <div className="mt-1 text-base font-extrabold text-forest-900 dark:text-cream-50">
+                          {formatMl(dashboard.common_policy.weekly_limit_units)}
                         </div>
                       </div>
                       <div className="rounded-xl bg-sage-50 p-3 dark:bg-charcoal-900">
                         <div className="text-[10px] font-semibold uppercase text-charcoal-600 dark:text-sage-300">
                           Monthly
                         </div>
-                        <div className="mt-1 text-lg font-extrabold text-forest-900 dark:text-cream-50">
-                          {dashboard.common_policy.monthly_limit_units}
+                        <div className="mt-1 text-base font-extrabold text-forest-900 dark:text-cream-50">
+                          {formatMl(dashboard.common_policy.monthly_limit_units)}
                         </div>
                       </div>
                     </div>
-                    <div className="mt-3 rounded-xl border border-sage-200 bg-cream-50 px-3 py-2 text-xs text-charcoal-700 tabular-nums dark:border-charcoal-700 dark:bg-charcoal-900 dark:text-sage-200">
-                      Available to purchase now:{' '}
-                      <strong className="text-forest-900 dark:text-cream-50">
-                        {maxBuyableNow.toFixed(1)} u
-                      </strong>{' '}
-                      {limitedByWeekly
-                        ? '(limited by weekly cap)'
-                        : limitedByMonthly
-                          ? '(limited by monthly cap)'
-                          : eventCapActive
-                            ? `(1-day event cap: ${activeTodayApproved.refId})`
-                            : '(lowest remaining allowance)'}
+                    <div className="mt-3 space-y-1 rounded-xl border border-sage-200 bg-cream-50 px-3 py-2 text-xs text-charcoal-700 tabular-nums dark:border-charcoal-700 dark:bg-charcoal-900 dark:text-sage-200">
+                      <div>
+                        Available to purchase now:{' '}
+                        <strong className="text-forest-900 dark:text-cream-50">
+                          {formatMl(maxBuyableNow)}
+                        </strong>{' '}
+                        {limitedByWeekly
+                          ? '(limited by weekly cap)'
+                          : limitedByMonthly
+                            ? '(limited by monthly cap)'
+                            : eventCapActive
+                              ? `(1-day event cap: ${activeTodayApproved.refId})`
+                              : '(lowest remaining allowance)'}
+                      </div>
+                      <div className="text-[11px] font-medium text-[#0B3423] dark:text-emerald-300">
+                        {fitLineText}
+                      </div>
                     </div>
                     <button
                       type="button"
                       onClick={() => setTab('limits')}
                       className="btn-secondary mt-5 w-full py-2.5 text-xs"
                     >
-                      Set Voluntary Lower Limit
+                      {t('cit.setVoluntaryCap')}
                     </button>
                   </div>
                 </div>
@@ -992,14 +1034,14 @@ export default function CitizenPortal() {
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <h2 className="text-lg font-extrabold text-forest-900 dark:text-cream-50">
-                      30-Day Purchase History
+                      {t('cit.historyTitle')}
                     </h2>
                     <p className="text-xs text-charcoal-600 dark:text-sage-300">
                       {transactions.length} {transactions.length === 1 ? 'transaction' : 'transactions'} recorded · Click any row to view details or challenge a transaction.
                     </p>
                   </div>
                   <span className="rounded-full border border-[#D6D3C8] bg-[#FAF9F5] px-3 py-1 text-[11px] font-semibold text-charcoal-700 dark:border-charcoal-600 dark:bg-charcoal-800 dark:text-sage-200">
-                    1 std unit &approx; 10 g pure alcohol · demo scale
+                    {volumeTooltip}
                   </span>
                 </div>
                 {/* Live Exact Allowance Math Summary Strip */}
@@ -1009,12 +1051,12 @@ export default function CitizenPortal() {
                       Today ({formatShortDayMonth(activeDemoDate)})
                     </div>
                     <div className="mt-1.5 text-xl font-extrabold tabular-nums text-[#0B3423] dark:text-cream-50">
-                      {effectiveDailyRemainingToday.toFixed(1)} u left
+                      {formatMl(effectiveDailyRemainingToday)} left
                     </div>
                     <div className="mt-1 text-[11px] font-medium tabular-nums text-charcoal-600 dark:text-sage-300">
-                      Cap {effectiveDailyCapToday.toFixed(1)} u
+                      Cap {formatMl(effectiveDailyCapToday)}
                       {eventCapActive ? ` (${activeTodayApproved.refId})` : ''} − Used{' '}
-                      {effectiveDailyUsedToday.toFixed(1)} u = {effectiveDailyRemainingToday.toFixed(1)} u left
+                      {formatMl(effectiveDailyUsedToday)} = {formatMl(effectiveDailyRemainingToday)} left
                     </div>
                   </div>
 
@@ -1023,11 +1065,11 @@ export default function CitizenPortal() {
                       Last 7 Days (Rolling)
                     </div>
                     <div className="mt-1.5 text-xl font-extrabold tabular-nums text-[#0B3423] dark:text-cream-50">
-                      {weeklyRemainingVal.toFixed(1)} u left
+                      {formatMl(weeklyRemainingVal)} left
                     </div>
                     <div className="mt-1 text-[11px] font-medium tabular-nums text-charcoal-600 dark:text-sage-300">
-                      Cap {allowanceMath.weeklyCap.toFixed(1)} u − Used {weeklyUsedVal.toFixed(1)} u ={' '}
-                      {weeklyRemainingVal.toFixed(1)} u left ({allowanceMath.count7d} rows)
+                      Cap {formatMl(allowanceMath.weeklyCap)} − Used {formatMl(weeklyUsedVal)} ={' '}
+                      {formatMl(weeklyRemainingVal)} left ({allowanceMath.count7d} rows)
                     </div>
                   </div>
 
@@ -1036,23 +1078,23 @@ export default function CitizenPortal() {
                       Last 30 Days
                     </div>
                     <div className="mt-1.5 text-xl font-extrabold tabular-nums text-[#0B3423] dark:text-cream-50">
-                      {monthlyRemainingVal.toFixed(1)} u left
+                      {formatMl(monthlyRemainingVal)} left
                     </div>
                     <div className="mt-1 text-[11px] font-medium tabular-nums text-charcoal-600 dark:text-sage-300">
-                      Cap {allowanceMath.monthlyCap.toFixed(1)} u − Used {monthlyUsedVal.toFixed(1)} u ={' '}
-                      {monthlyRemainingVal.toFixed(1)} u left
+                      Cap {formatMl(allowanceMath.monthlyCap)} − Used {formatMl(monthlyUsedVal)} ={' '}
+                      {formatMl(monthlyRemainingVal)} left
                     </div>
                   </div>
 
                   <div className="civic-card border-[#0B3423]/25 bg-[#0B3423] p-4 text-white">
                     <div className="text-[10px] font-bold uppercase tracking-wider text-[#C8DBD1]">
-                      Max Buyable Now
+                      {t('cit.maxBuyableNow')}
                     </div>
                     <div className="mt-1.5 text-xl font-extrabold tabular-nums text-white">
-                      {maxBuyableNow.toFixed(1)} u
+                      {formatMl(maxBuyableNow)}
                     </div>
                     <div className="mt-1 text-[11px] font-medium tabular-nums text-emerald-200">
-                      Limited by {limitingCap} cap: {maxBuyableNow.toFixed(1)} u
+                      Limited by {limitingCap} cap: {formatMl(maxBuyableNow)}
                     </div>
                   </div>
                 </div>
@@ -1066,18 +1108,18 @@ export default function CitizenPortal() {
                         <Info className="h-3.5 w-3.5 shrink-0 text-[#0B3423] dark:text-emerald-300" />
                         <span>
                           <strong>Event Pass Note</strong> · {activeTodayApproved.refId} raised today&apos;s daily cap from{' '}
-                          {standardDailyCap.toFixed(1)} u → {effectiveDailyCapToday.toFixed(1)} u (valid{' '}
-                          {formatDisplayDate(activeTodayApproved.approvedDate)} only). Not a purchase — no units charged.
+                          {formatMl(standardDailyCap)} → {formatMl(effectiveDailyCapToday)} (valid{' '}
+                          {formatDisplayDate(activeTodayApproved.approvedDate)} only). Not a purchase — no volume charged.
                         </span>
                       </div>
                     )}
-                    <table className="w-full min-w-[700px] text-left text-sm">
+                    <table className="w-full min-w-[760px] text-left text-sm">
                       <thead className="border-b border-sage-200 bg-sage-50/70 text-[11px] uppercase tracking-wider text-charcoal-600 dark:border-charcoal-700 dark:bg-charcoal-900 dark:text-sage-300">
                         <tr>
                           <th className="px-4 py-3">Date</th>
                           <th className="px-4 py-3">Reference</th>
                           <th className="px-4 py-3">Shop</th>
-                          <th className="px-4 py-3">Units</th>
+                          <th className="px-4 py-3">Pack / Volume (ml eq.)</th>
                           <th className="px-4 py-3">Amount</th>
                           <th className="px-4 py-3">Status</th>
                           <th className="px-4 py-3">Action</th>
@@ -1117,12 +1159,14 @@ export default function CitizenPortal() {
                                 <div>{txn.reference_code}</div>
                                 {isTodayRow && eventCapActive && (
                                   <span className="mt-1 inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-800 dark:border-emerald-900/60 dark:bg-emerald-950/40 dark:text-emerald-200">
-                                    {activeTodayApproved.refId} cap active ({effectiveDailyCapToday.toFixed(1)} u)
+                                    {activeTodayApproved.refId} cap active ({formatMl(effectiveDailyCapToday)})
                                   </span>
                                 )}
                               </td>
                               <td className="px-4 py-3 text-xs font-medium">{txn.shop_name}</td>
-                              <td className="px-4 py-3 text-xs font-bold tabular-nums">{txn.total_units}</td>
+                              <td className="px-4 py-3 text-xs font-bold tabular-nums text-[#0B3423] dark:text-cream-50">
+                                {describeTransactionPack(txn)}
+                              </td>
                               <td className="px-4 py-3 text-xs tabular-nums">₹{txn.total_amount_inr}</td>
                               <td className="px-4 py-3">
                                 <StatusBadge value={txn.status} />
@@ -1157,7 +1201,7 @@ export default function CitizenPortal() {
                           >
                             Shown in 30-day total: {allowanceMath.totalShownCount}{' '}
                             {allowanceMath.totalShownCount === 1 ? 'transaction' : 'transactions'} ·{' '}
-                            {allowanceMath.totalShownUnits.toFixed(1)} u used
+                            {formatMl(allowanceMath.totalShownUnits)} used
                             {transactions.some((t) => String(t.status || '').toLowerCase() === 'flagged') && (
                               <span className="ml-2 font-normal text-charcoal-600 dark:text-sage-300">
                                 (includes Flagged rows pending review)
@@ -1179,7 +1223,7 @@ export default function CitizenPortal() {
                         </h3>
                         <p className="mt-1 text-xs text-charcoal-600 dark:text-sage-300">
                           {selectedTxn.shop_name} ({selectedTxn.zone}, {selectedTxn.district}) ·{' '}
-                          {selectedTxn.total_volume_ml} ml · {selectedTxn.total_units} std units
+                          {describeTransactionPack(selectedTxn)}
                         </p>
                       </div>
                       <button
@@ -1204,7 +1248,7 @@ export default function CitizenPortal() {
               <div className="grid items-start gap-6 lg:grid-cols-12">
                 <div className="space-y-4 lg:col-span-7">
                   <h2 className="text-lg font-extrabold text-forest-900 dark:text-cream-50">
-                    Explainable Alerts (Human Review)
+                    {t('cit.explainableAlerts')}
                   </h2>
                   {alerts.length === 0 ? (
                     <EmptyState title="No alerts on your account" description="Alerts never automatically punish you." />
@@ -1266,7 +1310,7 @@ export default function CitizenPortal() {
                     <ul className="mt-3 space-y-1 text-xs text-charcoal-600 dark:text-sage-300">
                       <li>• Failed liveness / face-match attempts: 3 attempts in 18 minutes</li>
                       <li>• Rule threshold: 3 or more failed checks within 60 minutes</li>
-                      <li>• Units charged: 0 u (blocked at counter — does not change 30-Day History totals)</li>
+                      <li>• Volume charged: 0 ml (blocked at counter — does not change 30-Day History totals)</li>
                       <li>• No automatic restriction applied; pending human review.</li>
                     </ul>
                     <div className="mt-4">
@@ -1362,7 +1406,7 @@ export default function CitizenPortal() {
                   <form id="dispute-form-card" onSubmit={handleCreateDispute} className="civic-card space-y-4 p-5">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <h3 className="text-base font-bold text-forest-900 dark:text-cream-50">
-                        Submit a Transaction Dispute
+                        {t('cit.submitDisputeTitle')}
                       </h3>
                       <button
                         type="button"
@@ -1406,11 +1450,11 @@ export default function CitizenPortal() {
                             : 'Select a transaction or alert...'}
                         </option>
                         <option value="alert:face-match">
-                          Alert: Repeated Face-Match Failures (0 u · 3 failed checks)
+                          Alert: Repeated Face-Match Failures (0 ml · 3 failed checks)
                         </option>
                         {transactions.map((t) => (
                           <option key={t.id} value={t.id}>
-                            {t.reference_code} ({t.total_units} u · {t.zone})
+                            {t.reference_code} ({formatMl(t.total_units)} · {t.zone})
                           </option>
                         ))}
                       </select>
@@ -1462,7 +1506,7 @@ export default function CitizenPortal() {
                       </div>
                     </div>
                     <button type="submit" className="btn-primary w-full py-2.5 text-xs">
-                      Submit Dispute
+                      {t('cit.submitDispute')}
                     </button>
                   </form>
 
@@ -1499,7 +1543,7 @@ export default function CitizenPortal() {
                             {d.resolution_note && (
                               <p className="mt-1.5 font-medium text-forest-800 dark:text-marigold-300">
                                 Resolution: {d.resolution_note}
-                                {d.units_restored ? ' · Allowance units restored.' : ''}
+                                {d.units_restored ? ' · Allowance restored.' : ''}
                               </p>
                             )}
                           </div>
@@ -1514,13 +1558,13 @@ export default function CitizenPortal() {
             {tab === 'limits' && (
               <form onSubmit={handleSaveLimits} className="civic-card max-w-xl space-y-4 p-6">
                 <h2 className="text-lg font-extrabold text-forest-900 dark:text-cream-50">
-                  Voluntary Personal Limits
+                  {t('cit.voluntaryLimitsTitle')}
                 </h2>
                 <p className="text-xs leading-relaxed text-charcoal-600 dark:text-sage-300">
                   You may voluntarily set <strong>lower</strong> caps than the common demo policy (
-                  {dashboard.common_policy.daily_limit_units} /{' '}
-                  {dashboard.common_policy.weekly_limit_units} /{' '}
-                  {dashboard.common_policy.monthly_limit_units} units). Higher limits are blocked by
+                  {formatMl(dashboard.common_policy.daily_limit_units)} /{' '}
+                  {formatMl(dashboard.common_policy.weekly_limit_units)} /{' '}
+                  {formatMl(dashboard.common_policy.monthly_limit_units)} eq.). Higher limits are blocked by
                   the app&apos;s cooldown rule (demo).
                 </p>
                 <div className="grid gap-2 rounded-xl border border-[#E5E3DA] bg-[#FAF9F5] p-3 text-[11px] text-charcoal-700 sm:grid-cols-3 dark:border-charcoal-700 dark:bg-charcoal-900 dark:text-sage-200">
@@ -1551,11 +1595,12 @@ export default function CitizenPortal() {
                 )}
                 <div className="grid gap-4 sm:grid-cols-3">
                   <div>
-                    <label className="mb-1 block text-xs font-semibold">Daily (units)</label>
+                    <label className="mb-1 block text-xs font-semibold">Daily (ml eq.)</label>
                     <input
                       type="number"
-                      step="0.5"
-                      min="0.5"
+                      step="10"
+                      min="30"
+                      max={unitsToMl(dashboard.common_policy.daily_limit_units)}
                       required
                       value={limitForm.daily}
                       onChange={(e) => setLimitForm((p) => ({ ...p, daily: e.target.value }))}
@@ -1563,11 +1608,12 @@ export default function CitizenPortal() {
                     />
                   </div>
                   <div>
-                    <label className="mb-1 block text-xs font-semibold">Weekly (units)</label>
+                    <label className="mb-1 block text-xs font-semibold">Weekly (ml eq.)</label>
                     <input
                       type="number"
-                      step="0.5"
-                      min="0.5"
+                      step="10"
+                      min="30"
+                      max={unitsToMl(dashboard.common_policy.weekly_limit_units)}
                       required
                       value={limitForm.weekly}
                       onChange={(e) => setLimitForm((p) => ({ ...p, weekly: e.target.value }))}
@@ -1575,11 +1621,12 @@ export default function CitizenPortal() {
                     />
                   </div>
                   <div>
-                    <label className="mb-1 block text-xs font-semibold">Monthly (units)</label>
+                    <label className="mb-1 block text-xs font-semibold">Monthly (ml eq.)</label>
                     <input
                       type="number"
-                      step="0.5"
-                      min="0.5"
+                      step="30"
+                      min="30"
+                      max={unitsToMl(dashboard.common_policy.monthly_limit_units)}
                       required
                       value={limitForm.monthly}
                       onChange={(e) => setLimitForm((p) => ({ ...p, monthly: e.target.value }))}
@@ -1587,12 +1634,24 @@ export default function CitizenPortal() {
                     />
                   </div>
                 </div>
+                <div className="space-y-1.5">
+                  <p className="text-[11px] font-medium text-[#0B3423] dark:text-marigold-300">
+                    Daily cap ({formatMlRaw(Number(limitForm.daily) || 0)}):{' '}
+                    {getFitLine(Number(limitForm.daily) || 0, lang)}
+                  </p>
+                  <p className="text-[11px] text-charcoal-500 dark:text-sage-300">
+                    {volumeTooltip}
+                  </p>
+                  <p className="text-[11px] leading-relaxed text-charcoal-500 dark:text-sage-300">
+                    Illustrative demo caps informed by international adult low-risk benchmarks (~300–500 ml/week spirits eq.) and rounded to real sealed retail packs (180 ml Quarter). Not medical advice — voluntary lower caps available anytime.
+                  </p>
+                </div>
                 <button
                   type="submit"
                   disabled={isWeeklyIncreaseBlocked}
                   className="btn-primary py-2.5 text-xs disabled:cursor-not-allowed disabled:opacity-60"
                 >
-                  Save Voluntary Limits
+                  {t('cit.saveLimits')}
                 </button>
               </form>
             )}

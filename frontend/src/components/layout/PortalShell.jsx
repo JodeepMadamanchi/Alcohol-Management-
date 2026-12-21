@@ -3,7 +3,9 @@ import { Link, useNavigate } from 'react-router-dom';
 import { LogOut, ShieldAlert } from 'lucide-react';
 import { ROLE_LABELS } from '../../api/client';
 import { useAuth } from '../../context/AuthContext';
+import { useLanguage } from '../../i18n';
 import { BrandMark } from '../ui/BrandMark';
+import { LanguageToggle } from '../ui/LanguageToggle';
 import { ThemeToggle } from '../ui/ThemeToggle';
 
 /**
@@ -24,6 +26,7 @@ export function PortalShell({
   children,
 }) {
   const { user, logout } = useAuth();
+  const { t } = useLanguage();
   const navigate = useNavigate();
 
   const handleLogout = () => {
@@ -31,9 +34,7 @@ export function PortalShell({
     navigate('/login');
   };
 
-  const resolvedBanner =
-    bannerText ||
-    'Simulated hackathon demo data only · No real Aadhaar or government integration · Limits are illustrative demo policy settings';
+  const resolvedBanner = bannerText || t('app.demoBanner');
   const resolvedSidebarLabel =
     sidebarLabel || (user ? ROLE_LABELS[user.role] || user.role : 'Portal');
   const resolvedOperatorName = operatorName || user?.full_name;
@@ -92,7 +93,7 @@ export function PortalShell({
                   }`}
                 >
                   {Icon && <Icon className="h-4 w-4 shrink-0" />}
-                  <span className="truncate">{item.label}</span>
+                  <span className="whitespace-normal break-words leading-snug">{item.label}</span>
                 </button>
               );
             })}
@@ -120,7 +121,7 @@ export function PortalShell({
               }`}
             >
               <LogOut className="h-3.5 w-3.5" />
-              Sign Out
+              {t('nav.signOut')}
             </button>
           </div>
         </aside>
@@ -144,7 +145,8 @@ export function PortalShell({
                 </p>
               )}
             </div>
-            <div className="flex items-center gap-2.5">
+            <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
+              <LanguageToggle />
               <ThemeToggle />
               <button
                 type="button"
@@ -152,7 +154,7 @@ export function PortalShell({
                 className="inline-flex items-center gap-1.5 rounded-full border border-sage-200 bg-cream-50 px-3 py-1.5 text-xs font-semibold text-charcoal-600 hover:bg-sage-100 dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-sage-200 lg:hidden"
               >
                 <LogOut className="h-3.5 w-3.5" />
-                Exit
+                {t('nav.exit')}
               </button>
             </div>
           </header>

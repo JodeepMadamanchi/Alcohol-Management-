@@ -1,4 +1,5 @@
 import React, { createContext, useCallback, useContext, useMemo, useState } from 'react';
+import { formatMl } from '../utils/volumeDisplay';
 
 export const UNIFIED_CITIZEN_TOKEN = 'CTK-89F2-BLR';
 
@@ -126,9 +127,9 @@ function makeInitialEventRequests(baseDemoDate) {
       eventDate: dayPlus5,
       adultGuests: 28,
       venueArea: 'Indiranagar, Bengaluru',
-      requestedUnits: 12.0,
+      requestedUnits: 50.0,
       explanation:
-        'Hosting a private 21+ family anniversary dinner at a booked banquet hall. Requesting a temporary one-day limit for adult guests while keeping permanent daily, weekly, and monthly caps unchanged.',
+        'Hosting a private 21+ family anniversary dinner at a booked banquet hall. Requesting a temporary one-day limit (1,500 ml / 2 Full bottles) for adult guests while keeping permanent daily, weekly, and monthly caps unchanged.',
       proofs: {
         invitation: {
           name: 'family-anniversary-invite-demo.pdf',
@@ -168,9 +169,9 @@ function makeInitialEventRequests(baseDemoDate) {
       eventDate: day0,
       adultGuests: 22,
       venueArea: 'Indiranagar, Bengaluru',
-      requestedUnits: 10.0,
+      requestedUnits: 25.0,
       explanation:
-        'Small family housewarming dinner for 22 adult guests at home. Requesting a temporary one-day allowance; permanent caps stay unchanged.',
+        'Small family housewarming dinner for 22 adult guests at home. Requesting a temporary one-day allowance (750 ml / 1 Full bottle); permanent caps stay unchanged.',
       proofs: {
         invitation: {
           name: 'housewarming-invite-demo.pdf',
@@ -189,10 +190,10 @@ function makeInitialEventRequests(baseDemoDate) {
         supporting: null,
       },
       status: 'Approved',
-      approvedDailyCap: 10.0,
+      approvedDailyCap: 25.0,
       approvedDate: day0,
       checklistVerified: true,
-      reviewerNote: `Verified invitation date, residence proof, and guest count (21+). Approved 10.0 u valid for ${formatDisplayDate(day0)} only.`,
+      reviewerNote: `Verified invitation date, residence proof, and guest count (21+). Approved ${formatMl(25.0)} (1 Full bottle) valid for ${formatDisplayDate(day0)} only.`,
       submittedAt: buildIstTimestamp(dayMinus1, 17, 45),
       reviewedAt: buildIstTimestamp(day0, 10, 0),
     },
@@ -204,7 +205,7 @@ function makeInitialEventNotifications(baseDemoDate) {
     {
       id: 'evt-note-seed-201',
       title: 'Approved: EVT-SIM-201',
-      message: `Approved: EVT-SIM-201 boosted your daily cap to 10.0 u for ${formatDisplayDate(baseDemoDate)} only.`,
+      message: `Approved: EVT-SIM-201 boosted your daily cap to ${formatMl(25.0)} (1 Full bottle) for ${formatDisplayDate(baseDemoDate)} only.`,
       is_read: false,
       created_at: buildIstTimestamp(baseDemoDate, 10, 0),
       is_event_notification: true,
@@ -221,8 +222,8 @@ export function EventRequestsProvider({ children }) {
   const [eventNotifications, setEventNotifications] = useState(() =>
     makeInitialEventNotifications(baseDemoDate)
   );
-  // Synced with primary token's active-day usage
-  const [dailyUsedUnits, setDailyUsedUnits] = useState(1.0);
+  // Synced with primary token's active-day usage (3.0 u = 90 ml nip)
+  const [dailyUsedUnits, setDailyUsedUnits] = useState(3.0);
 
   const terminalDateMode = activeDemoDate > baseDemoDate ? 'next_day' : 'event_day';
 
@@ -308,7 +309,7 @@ export function EventRequestsProvider({ children }) {
       setEventRequests((prev) => [record, ...prev]);
       pushNotification(
         `Event Request Submitted (${refId})`,
-        `Your 1-day limit request for ${record.requestedUnits.toFixed(1)} u on ${formatDisplayDate(
+        `Your 1-day limit request for ${formatMl(record.requestedUnits)} on ${formatDisplayDate(
           eventDate
         )} is now Pending Review.`
       );
@@ -377,18 +378,18 @@ export function EventRequestsProvider({ children }) {
           pushNotification(
             `Approved: ${updatedRecord.refId}`,
             isFuture
-              ? `Approved: ${updatedRecord.refId} (${updatedRecord.approvedDailyCap.toFixed(
-                  1
-                )} u) is scheduled for ${formatDisplayDate(
+              ? `Approved: ${updatedRecord.refId} (${formatMl(
+                  updatedRecord.approvedDailyCap
+                )}) is scheduled for ${formatDisplayDate(
                   updatedRecord.approvedDate
                 )} only (activates on that date in Verify Customer).`
               : isPast
-                ? `Approved: ${updatedRecord.refId} (${updatedRecord.approvedDailyCap.toFixed(
-                    1
-                  )} u) is expired for active demo date ${formatDisplayDate(activeDemoDate)}.`
-                : `Approved: ${updatedRecord.refId} (${updatedRecord.approvedDailyCap.toFixed(
-                    1
-                  )} u) is now live for ${formatDisplayDate(updatedRecord.approvedDate)} only.`
+                ? `Approved: ${updatedRecord.refId} (${formatMl(
+                    updatedRecord.approvedDailyCap
+                  )}) is expired for active demo date ${formatDisplayDate(activeDemoDate)}.`
+                : `Approved: ${updatedRecord.refId} (${formatMl(
+                    updatedRecord.approvedDailyCap
+                  )}) is now live for ${formatDisplayDate(updatedRecord.approvedDate)} only.`
           );
         } else if (decision === 'More Proof Requested') {
           pushNotification(

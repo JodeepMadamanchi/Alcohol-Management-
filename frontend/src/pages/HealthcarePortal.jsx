@@ -33,14 +33,22 @@ import {
   StatCard,
 } from '../components/ui/StateViews';
 import { useAuth } from '../context/AuthContext';
+import { useLanguage } from '../i18n';
+import {
+  formatAggregateMlRaw,
+  formatAggregateVolume,
+  unitsToMl,
+  VOLUME_TOOLTIP_EN,
+  VOLUME_TOOLTIP_KN,
+} from '../utils/volumeDisplay';
 
-const NAV_ITEMS = [
-  { id: 'overview', label: 'Aggregated Trends', icon: LayoutDashboard },
-  { id: 'areas', label: 'Area Cohorts', icon: MapPin },
-  { id: 'planning', label: 'Demand Planning', icon: TrendingUp },
-  { id: 'referrals', label: 'Referral Management', icon: HeartHandshake },
-  { id: 'resources', label: 'Support Directory', icon: BarChart3 },
-  { id: 'audit', label: 'Access Audit Log', icon: ClipboardList },
+const NAV_DEFS = [
+  { id: 'overview', key: 'hc.overview', icon: LayoutDashboard },
+  { id: 'areas', key: 'hc.areas', icon: MapPin },
+  { id: 'planning', key: 'hc.planning', icon: TrendingUp },
+  { id: 'referrals', key: 'hc.referrals', icon: HeartHandshake },
+  { id: 'resources', key: 'hc.resources', icon: BarChart3 },
+  { id: 'audit', key: 'hc.audit', icon: ClipboardList },
 ];
 
 const TIMEFRAME_PILL = '90-Day Aggregate Window · Separate District-Scale Demo Cohorts';
@@ -80,6 +88,12 @@ function downloadCsv(filename, headers, rows) {
 
 export default function HealthcarePortal() {
   const { user } = useAuth();
+  const { lang, t } = useLanguage();
+  const volumeTooltip = lang === 'kn' ? VOLUME_TOOLTIP_KN : VOLUME_TOOLTIP_EN;
+  const navItems = useMemo(
+    () => NAV_DEFS.map((item) => ({ id: item.id, label: t(item.key), icon: item.icon })),
+    [t]
+  );
   const isHealthcare = user?.role === 'healthcare';
   const [tab, setTab] = useState('overview');
   const [loading, setLoading] = useState(true);
@@ -172,18 +186,27 @@ export default function HealthcarePortal() {
     return auditLogs.filter((l) => String(l.action || '').startsWith(auditFilter));
   }, [auditLogs, auditFilter]);
 
+  const ageBandChartData = useMemo(
+    () =>
+      (trends?.by_age_band || []).map((row) => ({
+        ...row,
+        total_ml: unitsToMl(row.total_units),
+      })),
+    [trends]
+  );
+
   const handleExportCohortsCsv = () => {
     downloadCsv(
       'civitrack-healthcare-area-cohorts.csv',
-      ['District', 'Zone', 'Age Band', 'Cohort Size', 'Purchases', 'Total Units', 'Avg Units / Txn'],
+      ['District', 'Zone', 'Age Band', 'Cohort Size', 'Purchases', 'Total Spirits Eq (ml)', 'Avg Spirits Eq / Txn (ml)'],
       filteredAreas.map((r) => [
         r.district,
         r.zone,
         r.age_band,
         r.cohort_size,
         r.transaction_count,
-        Number(r.total_units).toFixed(2),
-        Number(r.avg_units_per_transaction).toFixed(2),
+        unitsToMl(r.total_units),
+        unitsToMl(r.avg_units_per_transaction),
       ])
     );
   };
@@ -204,9 +227,9 @@ export default function HealthcarePortal() {
 
   return (
     <PortalShell
-      title="Healthcare & Support Portal"
+      title={t('portal.healthcareTitle')}
       subtitle="Strict aggregate-only public-health analytics — zero identifiable citizen purchase histories"
-      navItems={NAV_ITEMS}
+      navItems={navItems}
       activeTab={tab}
       onTabChange={setTab}
       operatorName={isHealthcare ? 'Dr. Devika Kulkarni · Public Health Demo' : user?.full_name}
@@ -217,7 +240,7 @@ export default function HealthcarePortal() {
             className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-sage-200 bg-[#FAF9F5] px-3 py-1.5 text-[11px] font-semibold text-[#0B3423] transition hover:bg-sage-100 dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-sage-200 dark:hover:bg-charcoal-700"
           >
             <ArrowLeftRight className="h-3 w-3" />
-            Switch Demo Portal
+            {t('nav.switchPortal')}
           </Link>
         </div>
       }
@@ -260,8 +283,11 @@ export default function HealthcarePortal() {
                   />
                   <StatCard
                     label="Aggregated Volume"
-                    value={`${Number(trends.summary.total_units).toFixed(2)} u`}
-                    helper="Simulated 90-day cohort totals"
+                    value={formatAggregateVolume(trends.summary.total_units, {
+                      decimals: 2,
+                      preferLiters: true,
+                    })}
+                    helper="90-day cohort totals (spirits 42.8% eq.)"
                     icon={BarChart3}
                   />
                   <StatCard
@@ -292,27 +318,29 @@ export default function HealthcarePortal() {
                 <div className="civic-card p-6">
                   <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
                     <h2 className="text-base font-bold text-forest-900 dark:text-cream-50">
-                      Total Units by Anonymised Age Band
+                      Total Volume by Anonymised Age Band (L eq.)
                     </h2>
                     <span className="text-[11px] font-medium text-charcoal-600 dark:text-sage-300">
-                      Units aggregated across qualifying cohorts
+                      {volumeTooltip}
                     </span>
                   </div>
                   <div className="h-[290px] w-full">
                     <ResponsiveContainer width="100%" height="100%">
-                      <BarChart data={trends.by_age_band || []} margin={{ top: 20, right: 16, left: 10, bottom: 8 }}>
+                      <BarChart data={ageBandChartData} margin={{ top: 20, right: 16, left: 16, bottom: 8 }}>
                         <CartesianGrid strokeDasharray="3 3" stroke="#C7D6CA" opacity={0.45} />
                         <XAxis dataKey="age_band" tick={{ fontSize: 12 }} />
                         <YAxis
-                          tick={{ fontSize: 12 }}
-                          label={{ value: 'Total Units', angle: -90, position: 'insideLeft', offset: 2, fontSize: 11, fill: '#4A5D52' }}
+                          tick={{ fontSize: 11 }}
+                          tickFormatter={(v) => formatAggregateMlRaw(v, 1)}
+                          width={62}
+                          label={{ value: 'Volume (spirits eq.)', angle: -90, position: 'insideLeft', offset: 2, fontSize: 11, fill: '#4A5D52' }}
                         />
-                        <Tooltip formatter={(val) => [`${Number(val).toFixed(2)} u`, 'Total Units']} />
-                        <Bar dataKey="total_units" fill="#2D6A4F" radius={[6, 6, 0, 0]} name="Total Units">
+                        <Tooltip formatter={(val) => [formatAggregateMlRaw(val, 2), 'Total Volume']} />
+                        <Bar dataKey="total_ml" fill="#2D6A4F" radius={[6, 6, 0, 0]} name="Total Volume">
                           <LabelList
-                            dataKey="total_units"
+                            dataKey="total_ml"
                             position="top"
-                            formatter={(v) => `${Number(v).toFixed(1)} u`}
+                            formatter={(v) => formatAggregateMlRaw(v, 1)}
                             style={{ fontSize: 11, fontWeight: 700, fill: '#0B3423' }}
                           />
                         </Bar>
@@ -391,8 +419,8 @@ export default function HealthcarePortal() {
                           <th className="px-4 py-3">Age Band</th>
                           <th className="px-4 py-3">Cohort Size</th>
                           <th className="px-4 py-3">Purchases</th>
-                          <th className="px-4 py-3">Total Units</th>
-                          <th className="px-4 py-3">Avg / Txn</th>
+                          <th className="px-4 py-3">Total Volume (eq.)</th>
+                          <th className="px-4 py-3">Avg / Txn (eq.)</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-sage-200/70 dark:divide-charcoal-700">
@@ -408,17 +436,17 @@ export default function HealthcarePortal() {
                               {row.transaction_count}
                             </td>
                             <td className="px-4 py-3 text-xs font-semibold tabular-nums">
-                              {Number(row.total_units).toFixed(2)} u
+                              {formatAggregateVolume(row.total_units, { decimals: 2 })}
                             </td>
                             <td className="px-4 py-3 text-xs tabular-nums">
-                              {Number(row.avg_units_per_transaction).toFixed(2)} u
+                              {formatAggregateVolume(row.avg_units_per_transaction, { decimals: 1 })}
                             </td>
                           </tr>
                         ))}
                       </tbody>
                     </table>
                     <div className="border-t border-sage-200 bg-[#FAF9F5] px-4 py-2.5 text-[11px] text-charcoal-600 dark:border-charcoal-700 dark:bg-charcoal-900 dark:text-sage-300">
-                      Sorted descending by Total Units. Higher unit-per-person figures in Indiranagar, Koramangala, and Whitefield reflect simulated nightlife-hub demand compared with quieter residential zones such as Malleshwaram and HSR Layout.
+                      Sorted descending by Total Volume ({volumeTooltip}). Higher volume-per-person figures in Indiranagar, Koramangala, and Whitefield reflect simulated nightlife-hub demand compared with quieter residential zones such as Malleshwaram and HSR Layout.
                     </div>
                   </div>
                 )}
@@ -439,7 +467,7 @@ export default function HealthcarePortal() {
                     Outreach Demand vs. Verified Clinic Capacity (Simulated)
                   </h2>
                   <p className="mb-4 text-xs text-charcoal-600 dark:text-sage-300">
-                    Demand bars scale proportionally to 90-day Area Cohorts (approx. 1 outreach session per 10 u), compared against active Demo Verified clinic capacity. Zero individual tracking.
+                    Demand bars scale proportionally to 90-day Area Cohorts (approx. 1 outreach session per 300 ml eq.), compared against active Demo Verified clinic capacity. Zero individual tracking.
                   </p>
                   {planning.length === 0 ? (
                     <EmptyState title="No demand planning forecasts yet" />
@@ -525,7 +553,7 @@ export default function HealthcarePortal() {
                               </span>
                             </div>
                             <div className="mt-1 text-[11px] text-charcoal-600 dark:text-sage-300">
-                              Demand: <strong>{row.estimated_outreach_sessions}</strong> sessions/mo · Verified cap: <strong>{row.verified_clinic_capacity}</strong> ({Number(row.cohort_total_units).toFixed(2)} u cohort)
+                              Demand: <strong>{row.estimated_outreach_sessions}</strong> sessions/mo · Verified cap: <strong>{row.verified_clinic_capacity}</strong> ({formatAggregateVolume(row.cohort_total_units, { decimals: 2 })} cohort)
                             </div>
                             {row.pending_verification_count > 0 && (
                               <div className="mt-1 text-[10px] font-semibold text-amber-900 dark:text-amber-200">
