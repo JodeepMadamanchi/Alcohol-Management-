@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import {
   AlertCircle,
@@ -69,6 +69,8 @@ const ROLE_META = {
 
 export default function LoginPage() {
   const navigate = useNavigate();
+  const location = useLocation();
+  const initialTab = location.state?.initialTab || null;
   const { login, user } = useAuth();
 
   const [demoAccounts, setDemoAccounts] = useState(FALLBACK_DEMO_ACCOUNTS);
@@ -79,10 +81,13 @@ export default function LoginPage() {
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
-    if (user && ROLE_ROUTES[user.role]) {
-      navigate(ROLE_ROUTES[user.role], { replace: true });
-    }
-  }, [user, navigate]);
+    if (!user || !ROLE_ROUTES[user.role]) return;
+    if (initialTab === 'event_approvals' && user.role !== 'shopkeeper') return;
+    navigate(ROLE_ROUTES[user.role], {
+      replace: true,
+      state: user.role === 'shopkeeper' && initialTab ? { initialTab } : undefined,
+    });
+  }, [user, navigate, initialTab]);
 
   useEffect(() => {
     let active = true;
@@ -109,7 +114,11 @@ export default function LoginPage() {
     setSubmitting(true);
     try {
       const signedIn = await login(email.trim(), password);
-      navigate(ROLE_ROUTES[signedIn.role] || '/', { replace: true });
+      const target = ROLE_ROUTES[signedIn.role] || '/';
+      navigate(target, {
+        replace: true,
+        state: signedIn.role === 'shopkeeper' && initialTab ? { initialTab } : undefined,
+      });
     } catch (err) {
       setError(err.message || 'Unable to sign in. Make sure the Express server is running.');
     } finally {
@@ -128,7 +137,11 @@ export default function LoginPage() {
     setSubmitting(true);
     try {
       const signedIn = await login(acct.email, acct.demo_password);
-      navigate(ROLE_ROUTES[signedIn.role] || '/', { replace: true });
+      const target = ROLE_ROUTES[signedIn.role] || '/';
+      navigate(target, {
+        replace: true,
+        state: signedIn.role === 'shopkeeper' && initialTab ? { initialTab } : undefined,
+      });
     } catch (err) {
       setError(err.message || 'Unable to sign in. Make sure the Express server is running.');
     } finally {
@@ -174,6 +187,13 @@ export default function LoginPage() {
           <p className="mt-1.5 text-sm text-charcoal-600 dark:text-sage-200/80">
             Connected to <code className="rounded bg-sage-100 px-1.5 py-0.5 text-xs dark:bg-charcoal-700">/api/auth/login</code> with JWT role enforcement.
           </p>
+
+          {location.state?.hint && (
+            <div className="mt-4 flex items-start gap-2.5 rounded-xl border border-[#0B3423]/20 bg-[#F1F5F2] p-3 text-xs font-medium text-[#0B3423] dark:border-charcoal-600 dark:bg-forest-900/30 dark:text-sage-100">
+              <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0" />
+              <span>{location.state.hint}</span>
+            </div>
+          )}
 
           {!backendOnline && (
             <div className="mt-4 flex items-start gap-2.5 rounded-xl border border-marigold-400/50 bg-marigold-300/15 p-3 text-xs text-forest-900 dark:text-marigold-300">

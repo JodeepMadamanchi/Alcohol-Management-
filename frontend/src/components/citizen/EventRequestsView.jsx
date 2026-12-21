@@ -1,5 +1,7 @@
 import React, { useMemo, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
+  ArrowRight,
   CalendarPlus,
   CheckCircle2,
   Clock,
@@ -160,6 +162,7 @@ function RequestStatusBadge({ status, approvedDate }) {
 }
 
 export function EventRequestsView({ currentDailyCap = 3.5, onSubmitted }) {
+  const navigate = useNavigate();
   const { eventRequests, submitEventRequest, unifiedToken } = useEventRequests();
 
   const [eventType, setEventType] = useState(EVENT_TYPES[0]);
@@ -171,6 +174,9 @@ export function EventRequestsView({ currentDailyCap = 3.5, onSubmitted }) {
   const [proofInvitation, setProofInvitation] = useState(null);
   const [proofVenue, setProofVenue] = useState(null);
   const [proofSupporting, setProofSupporting] = useState(null);
+  const [formDirty, setFormDirty] = useState(false);
+  const [submitAttempted, setSubmitAttempted] = useState(false);
+  const [lastSubmitted, setLastSubmitted] = useState(null);
 
   const missingItems = useMemo(() => {
     const missing = [];
@@ -235,6 +241,9 @@ export function EventRequestsView({ currentDailyCap = 3.5, onSubmitted }) {
       isDemo: true,
       previewUrl: null,
     });
+    setFormDirty(true);
+    setSubmitAttempted(false);
+    setLastSubmitted(null);
   };
 
   const handleClearForm = () => {
@@ -247,6 +256,9 @@ export function EventRequestsView({ currentDailyCap = 3.5, onSubmitted }) {
     setProofInvitation(null);
     setProofVenue(null);
     setProofSupporting(null);
+    setFormDirty(false);
+    setSubmitAttempted(false);
+    setLastSubmitted(null);
   };
 
   const approvedCount = eventRequests.filter((r) => r.status === 'Approved').length;
@@ -256,7 +268,10 @@ export function EventRequestsView({ currentDailyCap = 3.5, onSubmitted }) {
 
   const handleSubmit = (e) => {
     e.preventDefault();
-    if (!canSubmit) return;
+    if (!canSubmit) {
+      setSubmitAttempted(true);
+      return;
+    }
     const record = submitEventRequest({
       eventType,
       eventDate,
@@ -270,6 +285,8 @@ export function EventRequestsView({ currentDailyCap = 3.5, onSubmitted }) {
         supporting: proofSupporting,
       },
     });
+    setEventType(EVENT_TYPES[0]);
+    setEventDate(getTodayIsoDate());
     setAdultGuests('');
     setVenueArea('');
     setRequestedUnits('');
@@ -277,8 +294,54 @@ export function EventRequestsView({ currentDailyCap = 3.5, onSubmitted }) {
     setProofInvitation(null);
     setProofVenue(null);
     setProofSupporting(null);
-    onSubmitted?.(`Event request ${record.refId} submitted for human review.`);
+    setFormDirty(false);
+    setSubmitAttempted(false);
+    setLastSubmitted({
+      refId: record.refId,
+      eventDate: record.eventDate,
+    });
+    onSubmitted?.(
+      `Submitted! Request ${record.refId} sent to the Human Review Queue for ${formatDisplayDate(
+        record.eventDate
+      )}.`
+    );
   };
+
+  const handleOpenReviewQueue = () => {
+    navigate('/login', {
+      state: {
+        initialTab: 'event_approvals',
+        hint: 'Sign in with Shopkeeper demo account to review Event Approvals.',
+      },
+    });
+  };
+
+  const showMissingBanner = !canSubmit && (formDirty || submitAttempted);
+
+  const ConfirmationBanner = () =>
+    lastSubmitted ? (
+      <div
+        role="status"
+        className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#0B3423]/25 bg-[#0B3423] px-4 py-3 text-xs font-semibold text-white"
+      >
+        <div className="flex items-center gap-2">
+          <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-300" />
+          <span>
+            Submitted! Request <strong className="font-mono">{lastSubmitted.refId}</strong> sent to
+            the Human Review Queue for{' '}
+            <strong>{formatDisplayDate(lastSubmitted.eventDate)}</strong>.
+          </span>
+        </div>
+        <button
+          type="button"
+          onClick={handleOpenReviewQueue}
+          className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-white px-3 py-1 text-[11px] font-bold text-[#0B3423] transition hover:bg-[#F1F5F2]"
+        >
+          View in Review Queue
+          <ArrowRight className="h-3 w-3" />
+        </button>
+      </div>
+    ) : null;
 
   return (
     <div className="space-y-6">
@@ -294,9 +357,11 @@ export function EventRequestsView({ currentDailyCap = 3.5, onSubmitted }) {
 
       {/* Request Form */}
       <form
+        noValidate
         onSubmit={handleSubmit}
         className="civic-card space-y-5 border-[#E5E3DA] bg-white p-5 sm:p-6 dark:border-charcoal-700 dark:bg-charcoal-800"
       >
+        <ConfirmationBanner />
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h2 className="flex items-center gap-2 text-base font-extrabold text-[#0B3423] dark:text-cream-50 sm:text-lg">
@@ -340,7 +405,11 @@ export function EventRequestsView({ currentDailyCap = 3.5, onSubmitted }) {
               id="evt-type"
               required
               value={eventType}
-              onChange={(e) => setEventType(e.target.value)}
+              onChange={(e) => {
+                setEventType(e.target.value);
+                setFormDirty(true);
+                setLastSubmitted(null);
+              }}
               className="w-full rounded-xl border border-[#D6D3C8] bg-[#FAF9F5] px-3 py-2 text-xs text-charcoal-900 dark:border-charcoal-600 dark:bg-charcoal-900 dark:text-cream-100"
             >
               {EVENT_TYPES.map((t) => (
@@ -360,7 +429,11 @@ export function EventRequestsView({ currentDailyCap = 3.5, onSubmitted }) {
               type="date"
               required
               value={eventDate}
-              onChange={(e) => setEventDate(e.target.value)}
+              onChange={(e) => {
+                setEventDate(e.target.value);
+                setFormDirty(true);
+                setLastSubmitted(null);
+              }}
               className="w-full rounded-xl border border-[#D6D3C8] bg-[#FAF9F5] px-3 py-2 text-xs text-charcoal-900 dark:border-charcoal-600 dark:bg-charcoal-900 dark:text-cream-100"
             />
           </div>
@@ -376,7 +449,11 @@ export function EventRequestsView({ currentDailyCap = 3.5, onSubmitted }) {
               max="500"
               required
               value={adultGuests}
-              onChange={(e) => setAdultGuests(e.target.value)}
+              onChange={(e) => {
+                setAdultGuests(e.target.value);
+                setFormDirty(true);
+                setLastSubmitted(null);
+              }}
               placeholder="e.g., 25"
               className="w-full rounded-xl border border-[#D6D3C8] bg-[#FAF9F5] px-3 py-2 text-xs tabular-nums text-charcoal-900 dark:border-charcoal-600 dark:bg-charcoal-900 dark:text-cream-100"
             />
@@ -391,7 +468,11 @@ export function EventRequestsView({ currentDailyCap = 3.5, onSubmitted }) {
               type="text"
               required
               value={venueArea}
-              onChange={(e) => setVenueArea(e.target.value)}
+              onChange={(e) => {
+                setVenueArea(e.target.value);
+                setFormDirty(true);
+                setLastSubmitted(null);
+              }}
               placeholder="e.g., Indiranagar, Bengaluru"
               className="w-full rounded-xl border border-[#D6D3C8] bg-[#FAF9F5] px-3 py-2 text-xs text-charcoal-900 dark:border-charcoal-600 dark:bg-charcoal-900 dark:text-cream-100"
             />
@@ -409,7 +490,11 @@ export function EventRequestsView({ currentDailyCap = 3.5, onSubmitted }) {
               max="50"
               required
               value={requestedUnits}
-              onChange={(e) => setRequestedUnits(e.target.value)}
+              onChange={(e) => {
+                setRequestedUnits(e.target.value);
+                setFormDirty(true);
+                setLastSubmitted(null);
+              }}
               placeholder="e.g., 12.0"
               className="w-full rounded-xl border border-[#D6D3C8] bg-[#FAF9F5] px-3 py-2 text-xs tabular-nums text-charcoal-900 dark:border-charcoal-600 dark:bg-charcoal-900 dark:text-cream-100"
             />
@@ -425,7 +510,11 @@ export function EventRequestsView({ currentDailyCap = 3.5, onSubmitted }) {
             required
             rows={3}
             value={explanation}
-            onChange={(e) => setExplanation(e.target.value)}
+            onChange={(e) => {
+              setExplanation(e.target.value);
+              setFormDirty(true);
+              setLastSubmitted(null);
+            }}
             placeholder="Explain why extra units are needed for this single-day event..."
             className="w-full rounded-xl border border-[#D6D3C8] bg-[#FAF9F5] px-3 py-2 text-xs text-charcoal-900 dark:border-charcoal-600 dark:bg-charcoal-900 dark:text-cream-100"
           />
@@ -444,8 +533,15 @@ export function EventRequestsView({ currentDailyCap = 3.5, onSubmitted }) {
             helper="Must show the event type and matching date."
             required
             proof={proofInvitation}
-            onSelect={setProofInvitation}
-            onClear={() => setProofInvitation(null)}
+            onSelect={(file) => {
+              setProofInvitation(file);
+              setFormDirty(true);
+              setLastSubmitted(null);
+            }}
+            onClear={() => {
+              setProofInvitation(null);
+              setFormDirty(true);
+            }}
           />
 
           <ProofPicker
@@ -454,8 +550,15 @@ export function EventRequestsView({ currentDailyCap = 3.5, onSubmitted }) {
             helper="Or Host Residence Proof if hosted at home."
             required
             proof={proofVenue}
-            onSelect={setProofVenue}
-            onClear={() => setProofVenue(null)}
+            onSelect={(file) => {
+              setProofVenue(file);
+              setFormDirty(true);
+              setLastSubmitted(null);
+            }}
+            onClear={() => {
+              setProofVenue(null);
+              setFormDirty(true);
+            }}
           />
 
           <ProofPicker
@@ -464,13 +567,20 @@ export function EventRequestsView({ currentDailyCap = 3.5, onSubmitted }) {
             helper="e.g., Catering Invoice / Temporary Permit / Host Declaration."
             required={false}
             proof={proofSupporting}
-            onSelect={setProofSupporting}
-            onClear={() => setProofSupporting(null)}
+            onSelect={(file) => {
+              setProofSupporting(file);
+              setFormDirty(true);
+              setLastSubmitted(null);
+            }}
+            onClear={() => {
+              setProofSupporting(null);
+              setFormDirty(true);
+            }}
           />
         </div>
 
-        {/* Inline Missing-Items Message */}
-        {!canSubmit && (
+        {/* Inline Missing-Items Message — only shown after user starts editing/uploading or attempts submit */}
+        {showMissingBanner && (
           <div className="flex items-start gap-2 rounded-xl border border-amber-300/80 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-950 dark:border-amber-800/70 dark:bg-amber-950/35 dark:text-amber-200">
             <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-700 dark:text-amber-400" />
             <span>
@@ -478,6 +588,8 @@ export function EventRequestsView({ currentDailyCap = 3.5, onSubmitted }) {
             </span>
           </div>
         )}
+
+        <ConfirmationBanner />
 
         <div className="space-y-2">
           <button

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import {
   ArrowLeftRight,
   CheckCircle2,
@@ -38,8 +38,11 @@ const BANNER_TEXT =
   'Simulated hackathon demo data only · Mock Aadhaar App Offline QR (OVSE) & Secure QR verification · Zero biometric or ID data stored';
 
 export default function ShopkeeperPortal() {
+  const location = useLocation();
   const { latestApprovedBoost, terminalDateMode, setTerminalDateMode } = useEventRequests();
-  const [tab, setTab] = useState('verify');
+  const [tab, setTab] = useState(
+    location.state?.initialTab === 'event_approvals' ? 'event_approvals' : 'verify'
+  );
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [authorizing, setAuthorizing] = useState(false);
