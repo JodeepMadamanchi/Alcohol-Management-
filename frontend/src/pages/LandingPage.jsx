@@ -83,7 +83,7 @@ const PORTALS = [
 
 const AI_MODULES = [
   {
-    tag: 'Pure-JS ML · Isolation Forest',
+    tag: 'Transparent Rule-Based Checks',
     title: 'Unusual Purchase Detection',
     description:
       'Evaluates purchase size, amount, hour, weekend context, and ratio vs. recent average to surface statistical outliers with plain-English deviations.',
@@ -116,7 +116,7 @@ const TRUST_CARDS = [
   {
     icon: ShieldCheck,
     title: 'Zero Real Aadhaar or Biometrics',
-    body: 'Uses fictional CiviTrack IDs and masked demo references (e.g., XXXX-XXXX-4821) only. No UIDAI or government integration.',
+    body: 'Uses fictional CiviTrack IDs and anonymous tokens (e.g., CTK-89F2-BLR) only. No UIDAI or government integration.',
   },
   {
     icon: Scale,
@@ -152,11 +152,11 @@ const FAQS = [
   },
   {
     q: 'Can an AI score automatically block or punish a citizen?',
-    a: 'Never. Both IsolationForest anomaly scores and rule-based proxy flags are strictly advisory. Purchases still complete and queue a pending_review alert for human review, and citizens can dispute any transaction.',
+    a: 'Never. All rule-based anomaly and proxy flags are strictly advisory. Purchases still complete and queue a pending_review alert for human review, and citizens can dispute any transaction.',
   },
   {
     q: 'Are the daily, weekly, and monthly limits medical or legal recommendations?',
-    a: 'No. They are illustrative, configurable demo policy settings managed by the Government Admin portal. Citizens may voluntarily choose lower personal limits, never higher.',
+    a: 'No. They are illustrative, configurable demo policy settings managed by the Govt / Excise Admin portal. Citizens may voluntarily choose lower personal limits, never higher.',
   },
   {
     q: 'Can healthcare workers see who bought alcohol?',

@@ -33,7 +33,7 @@ export const DEMO_ACCOUNTS = [
   },
   {
     email: 'healthcare.demo@civitrack.local',
-    full_name: 'Dr. Devika Kulkarni (Demo Public Health)',
+    full_name: 'Dr. Devika Kulkarni · Public Health Demo',
     role: 'healthcare',
     district: 'Bengaluru Urban',
   },
@@ -143,7 +143,7 @@ const SUPPORT_RESOURCES_SEED = [
     zone: 'Online',
     service_mode: 'online',
     description: 'Simple self-guided tips for setting voluntary purchase caps and tracking monthly habits.',
-    contact_info: 'Open directly below under Optional Wellness Tips',
+    contact_info: 'Self-guided digital resource (available directly in Citizen Wellness Tips).',
     availability_hours: 'Always available',
     languages: ['English', 'Kannada', 'Hindi'],
     cost_type: 'free',
@@ -336,12 +336,13 @@ export function createStore() {
 
 export function logAuditEvent(
   store,
-  { action, targetType, targetId = null, actorUser = null, actorRole = null, summary, details = {} }
+  { action, targetType, targetId = null, actorUser = null, actorRole = null, actorEmail = null, summary, details = {} }
 ) {
   const entry = {
     id: store.seq.auditLog++,
     actor_user_id: actorUser ? actorUser.id : null,
     actor_role: actorRole || (actorUser ? actorUser.role : 'system'),
+    actor_email: actorEmail || (actorUser ? actorUser.email : null),
     action,
     target_type: targetType,
     target_id: targetId !== null && targetId !== undefined ? String(targetId) : null,
@@ -353,12 +354,23 @@ export function logAuditEvent(
   return entry;
 }
 
+export function getIstTodayIso() {
+  return new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+}
+
+export function getIstTodayUtcMs() {
+  const [y, m, d] = getIstTodayIso().split('-').map(Number);
+  return Date.UTC(y, m - 1, d);
+}
+
 function seedStore(store, daysOfHistory = 180) {
   const rng = createSeededRng(42);
-  const now = new Date();
+  // Dynamic demo reference date: today's actual calendar date in IST (09:00 UTC = 2:30 PM IST)
+  const DEMO_REF_DAY = getIstTodayUtcMs();
+  const now = new Date(DEMO_REF_DAY + 9 * 3600 * 1000);
   const demoHash = bcrypt.hashSync(DEMO_PASSWORD_PLAIN, 8);
 
-  // Active default policy v1
+  // Active default policy v1 (20 days prior to baseDemoDate)
   const policy = {
     id: store.seq.policySetting++,
     version: 1,
@@ -370,7 +382,7 @@ function seedStore(store, daysOfHistory = 180) {
     disclaimer: DEMO_POLICY_DISCLAIMER,
     change_reason: 'Initial fictional illustrative demo policy defaults',
     updated_by_user_id: null,
-    updated_at: now.toISOString(),
+    updated_at: new Date(DEMO_REF_DAY - 20 * 86400 * 1000).toISOString(),
   };
   store.policySettings.push(policy);
 
@@ -515,10 +527,11 @@ function seedStore(store, daysOfHistory = 180) {
     store.users.push(user);
 
     const lastFour = String(1000 + ((idx * 73) % 8999)).padStart(4, '0');
+    const tokenNum = String(2100 + idx * 37).padStart(4, '0');
     store.citizenProfiles.push({
       id: store.seq.citizenProfile++,
       user_id: user.id,
-      civitrack_id: `CVT-${district === 'Bengaluru Urban' ? 'BLR' : 'MYS'}-${1000 + idx}`,
+      civitrack_id: `CTK-${tokenNum}-${district === 'Bengaluru Urban' ? 'BLR' : 'MYS'}`,
       masked_id_ref: validateMaskedIdRef(`XXXX-XXXX-${lastFour}`),
       age_verified: true,
       age_band,
@@ -607,12 +620,14 @@ function seedStore(store, daysOfHistory = 180) {
   // - Last 7d: 4.9 u used (1.0 + 1.0 + 2.0 + 0.9) => 7.1 u remaining (of 12.0 u voluntary weekly cap)
   // - Last 30d: 17.7 u used (4.9 + 12.8) => 27.3 u remaining (of 45.0 u common monthly cap)
   const makeIstEveningDate = (daysAgo, utcHour, utcMinute) => {
-    const base = new Date(now.getTime() - daysAgo * 86400 * 1000);
+    const base = new Date(DEMO_REF_DAY - daysAgo * 86400 * 1000);
     return new Date(Date.UTC(base.getUTCFullYear(), base.getUTCMonth(), base.getUTCDate(), utcHour, utcMinute, 0));
   };
-  addTxn(primaryProfile, store.shops[0], makeIstEveningDate(0, 8, 40), [[store.products[0], 1]]);
+  // Today's 1.0 u purchase anchored at baseDemoDate + 0d, 07:45 UTC (1:15 PM IST)
+  const todaySeedTime = makeIstEveningDate(0, 7, 45);
+  addTxn(primaryProfile, store.shops[0], todaySeedTime, [[store.products[0], 1]]);
+  const fourDaysAgoTxn = addTxn(primaryProfile, store.shops[0], makeIstEveningDate(4, 13, 15), [[store.products[8], 1]]);
   for (const [daysAgo, utcHour, utcMinute, prodIdx, qty, shopIdx] of [
-    [4, 13, 15, 8, 1, 0],   // 0.9 u (within 7d)
     [8, 10, 20, 9, 1, 1],   // 0.8 u (outside 7d, inside 30d)
     [10, 12, 45, 0, 1, 0],  // 1.0 u
     [12, 11, 10, 8, 1, 3],  // 0.9 u
@@ -664,14 +679,14 @@ function seedStore(store, daysOfHistory = 180) {
     addTxn(trendCitizen, zoneToShop.get(trendCitizen.zone) || store.shops[1], ts, [[store.products[1], 1]]);
   }
 
-  // 6. Seed RiskAlerts
+  // 6. Seed RiskAlerts (rule-based only — zero ML/AI scores)
   store.riskAlerts.push({
     id: store.seq.riskAlert++,
     transaction_id: proxyFlaggedTxn.id,
     citizen_profile_id: primaryProfile.id,
     alert_type: 'proxy_suspected',
     severity: 'medium',
-    score: 0.81,
+    score: null,
     model_type: 'rule_based',
     explanation_summary:
       'Flagged for human review: two purchases occurred at outlets ~11.9 km apart within 22 minutes.',
@@ -685,7 +700,7 @@ function seedStore(store, daysOfHistory = 180) {
     reviewed_by_user_id: null,
     review_note: null,
     reviewed_at: null,
-    created_at: now.toISOString(),
+    created_at: new Date(proxyTime2.getTime() + 2 * 60 * 1000).toISOString(),
     is_simulated: true,
   });
 
@@ -695,35 +710,57 @@ function seedStore(store, daysOfHistory = 180) {
     citizen_profile_id: anomalyCitizen.id,
     alert_type: 'anomaly',
     severity: 'high',
-    score: 0.88,
-    model_type: 'statistical_baseline',
+    score: null,
+    model_type: 'unusual_amount_rule',
     explanation_summary:
-      "Flagged for human review: 4.00 standard units purchased at 23:18, higher than this account's simulated historical baseline.",
+      "Flagged for human review: 4.00 standard units purchased at 8:48 PM IST, higher than this account's simulated historical baseline.",
     contributing_factors: [
-      'Transaction size: 4.00 standard units (vs. typical 1.0–1.5)',
-      'Late purchase hour: 23:18 IST',
-      'Note: Illustrative demo baseline alert, not a penalty.',
+      'Transaction size: 4.00 standard units (vs. typical 1.0–1.5 u baseline)',
+      "Within the 4.0 u common policy cap, but ~3× higher than this account's typical 1.0–1.5 u baseline.",
+      'Evening purchase time: 8:48 PM IST',
+      'Note: Transparent rule-based review alert only, not an automatic block or penalty.',
     ],
     review_status: 'pending_review',
     reviewed_by_user_id: null,
     review_note: null,
     reviewed_at: null,
-    created_at: now.toISOString(),
+    created_at: new Date(anomalyTime.getTime() + 3 * 60 * 1000).toISOString(),
     is_simulated: true,
   });
 
-  // 7. Seed sample dispute + notifications
-  store.disputes.push({
-    id: store.seq.dispute++,
-    transaction_id: proxyFlaggedTxn.id,
-    citizen_profile_id: primaryProfile.id,
-    reason: 'I was in Indiranagar at that time and did not visit Whitefield. Please review.',
-    status: 'open',
-    resolution_note: null,
-    resolved_by_user_id: null,
-    created_at: now.toISOString(),
-    resolved_at: null,
-  });
+  // 7. Seed sample disputes + notifications
+  store.disputes.push(
+    {
+      id: store.seq.dispute++,
+      dispute_code: 'DSP-SIM-101',
+      transaction_id: proxyFlaggedTxn.id,
+      citizen_profile_id: primaryProfile.id,
+      reason_category: 'Not my purchase',
+      reason: 'I was in Indiranagar at that time and did not visit Whitefield. Please review.',
+      proof_filename: null,
+      units_restored: false,
+      status: 'open',
+      resolution_note: null,
+      resolved_by_user_id: null,
+      created_at: makeIstEveningDate(1, 5, 15).toISOString(),
+      resolved_at: null,
+    },
+    {
+      id: store.seq.dispute++,
+      dispute_code: 'DSP-SIM-102',
+      transaction_id: fourDaysAgoTxn.id,
+      citizen_profile_id: primaryProfile.id,
+      reason_category: "Bill amount, time, or shop details don't match",
+      reason: 'Receipt from Indiranagar shows 0.9 u billed at 6:45 PM IST; checking ledger entry.',
+      proof_filename: 'indiranagar-receipt-demo.jpg',
+      units_restored: false,
+      status: 'under_review',
+      resolution_note: null,
+      resolved_by_user_id: null,
+      created_at: makeIstEveningDate(2, 6, 30).toISOString(),
+      resolved_at: null,
+    }
+  );
 
   store.notifications.push(
     {
@@ -733,7 +770,7 @@ function seedStore(store, daysOfHistory = 180) {
       title: 'Transaction flagged for review (no action taken)',
       message: `Simulated purchase ${proxyFlaggedTxn.reference_code} was flagged for human review due to an unusual location change. You can dispute it anytime.`,
       is_read: false,
-      created_at: now.toISOString(),
+      created_at: makeIstEveningDate(1, 5, 20).toISOString(),
     },
     {
       id: store.seq.notification++,
@@ -742,7 +779,7 @@ function seedStore(store, daysOfHistory = 180) {
       title: 'Optional wellness tips available',
       message: 'Explore confidential, voluntary support resources in your Citizen Portal.',
       is_read: false,
-      created_at: now.toISOString(),
+      created_at: makeIstEveningDate(0, 4, 30).toISOString(),
     }
   );
 
@@ -1086,13 +1123,13 @@ export function seedSupportDirectoryAndReferrals(store, referenceNow = new Date(
     // Smaller groups (< 5) to demonstrate privacy suppression
     { mode: 'anonymous', rIdx: 3, dist: 'Mysuru', zone: 'Devaraja Mohalla', age: '25-34', topic: 'counselling_inquiry', status: 'requested' },
     { mode: 'confidential', rIdx: 3, dist: 'Mysuru', zone: 'Devaraja Mohalla', age: '35-44', topic: 'general_wellness_info', status: 'acknowledged' },
-    { mode: 'anonymous', rIdx: 4, dist: 'Bengaluru Urban', zone: 'Jayanagar', age: '45-54', topic: 'self_limit_coaching', status: 'confirmed_received', fb: { rating: 5, helpful: true, would_recommend: true } },
-    { mode: 'anonymous', rIdx: 4, dist: 'Dakshina Kannada', zone: null, age: 'prefer_not_to_say', topic: 'self_limit_coaching', status: 'closed', fb: { rating: 4, helpful: false, would_recommend: false } },
+    { mode: 'anonymous', rIdx: 3, dist: 'Mysuru', zone: 'Devaraja Mohalla', age: '45-54', topic: 'counselling_inquiry', status: 'confirmed_received', fb: { rating: 5, helpful: true, would_recommend: true } },
+    { mode: 'anonymous', rIdx: 3, dist: 'Dakshina Kannada', zone: null, age: 'prefer_not_to_say', topic: 'general_wellness_info', status: 'closed', fb: { rating: 4, helpful: false, would_recommend: false } },
   ];
 
   for (let i = 0; i < seededConfigs.length; i += 1) {
     const c = seededConfigs[i];
-    const code = `${c.mode === 'confidential' ? 'REF-CONF' : 'REF-ANON'}-SD${String(i + 10).padStart(4, '0')}`;
+    const code = `${c.mode === 'confidential' ? 'REF-CONF' : 'REF-ANON'}-S${String(i + 10).padStart(3, '0')}`;
     const contact =
       c.mode === 'confidential'
         ? {
@@ -1126,7 +1163,7 @@ export function seedSupportDirectoryAndReferrals(store, referenceNow = new Date(
 }
 
 export function resetSupportDemoData(store, actorUser = null) {
-  seedSupportDirectoryAndReferrals(store, new Date());
+  seedSupportDirectoryAndReferrals(store, new Date(getIstTodayUtcMs() + 9 * 3600 * 1000));
   logAuditEvent(store, {
     action: 'support_demo.reset',
     targetType: 'support_system',

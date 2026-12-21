@@ -356,14 +356,14 @@ export function scoreTransactionAnomaly(store, { citizenProfileId, totalUnits, t
     if (!factors.length) {
       factors.push('Combined purchase pattern differs slightly from typical simulated baseline.');
     }
-    factors.push('Advisory ML score (IsolationForest on simulated data); pending human review.');
+    factors.push('Flagged by transparent unusual-amount baseline rules (simulated data); pending human review.');
 
     flag = {
       alert_type: 'anomaly',
       severity: score >= 0.85 ? 'high' : 'medium',
-      score,
-      model_type: 'ml_isolation_forest',
-      explanation_summary: `Unusual purchase pattern flagged for review (IsolationForest score ${score.toFixed(2)}): ${factors[0]}`.slice(0, 500),
+      score: null,
+      model_type: 'unusual_amount_rule',
+      explanation_summary: `Unusual purchase pattern flagged for human review: ${factors[0]}`.slice(0, 500),
       contributing_factors: factors,
     };
   }

@@ -8,14 +8,31 @@ import {
   FileText,
   Info,
   Lock,
+  RotateCcw,
   ShieldAlert,
   X,
   XCircle,
 } from 'lucide-react';
+import { apiRequest } from '../../api/client';
 import {
   formatDisplayDate,
   useEventRequests,
 } from '../../context/EventRequestsContext';
+
+function formatIst(iso) {
+  if (!iso) return '—';
+  const dt = new Date(iso);
+  if (Number.isNaN(dt.getTime())) return iso;
+  return `${dt.toLocaleString('en-IN', {
+    timeZone: 'Asia/Kolkata',
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: true,
+  })} IST`;
+}
 
 function StatusBadge({ status, approvedDate }) {
   if (status === 'Approved') {
@@ -31,6 +48,14 @@ function StatusBadge({ status, approvedDate }) {
       <span className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-50 px-2.5 py-0.5 text-[11px] font-bold text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
         <Info className="h-3 w-3" />
         More Proof Requested
+      </span>
+    );
+  }
+  if (status === 'Revoked') {
+    return (
+      <span className="inline-flex items-center gap-1 rounded-full border border-red-300 bg-red-50 px-2.5 py-0.5 text-[11px] font-bold text-red-900 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-200">
+        <XCircle className="h-3 w-3" />
+        Revoked
       </span>
     );
   }
@@ -129,15 +154,20 @@ function ProofPreviewModal({ modalData, onClose }) {
   );
 }
 
-function ReviewerRequestCard({ request, onDecision, onPreviewProof }) {
+function ReviewerRequestCard({ request, activeDemoDate, onDecision, onRevoke, onPreviewProof }) {
   const [checkInvite, setCheckInvite] = useState(false);
   const [checkVenue, setCheckVenue] = useState(false);
   const [checkReasonable, setCheckReasonable] = useState(false);
   const [approvedUnits, setApprovedUnits] = useState(String(request.requestedUnits));
   const [reviewerNote, setReviewerNote] = useState(request.reviewerNote || '');
+  const [showRevokeForm, setShowRevokeForm] = useState(false);
+  const [revokeReason, setRevokeReason] = useState('');
 
   const allChecked = checkInvite && checkVenue && checkReasonable;
   const isApproved = request.status === 'Approved';
+  const isProcessed = isApproved || request.status === 'Rejected' || request.status === 'Revoked';
+  const isFutureDate = request.eventDate > activeDemoDate;
+  const DEMO_WEEKLY_REMAINING = 7.1; // Matches primary token rolling 7d seed (12.0 - 4.9)
 
   const proofList = [
     { key: 'invitation', label: 'Proof 1 · Event Invitation', proof: request.proofs?.invitation },
@@ -202,17 +232,47 @@ function ReviewerRequestCard({ request, onDecision, onPreviewProof }) {
         </div>
       </div>
 
-      {/* Reviewer Verification Checklist (Read-Only when already Approved) */}
+      {/* Weekly Cap Advisory for Pending Requests */}
+      {!isProcessed && request.requestedUnits > DEMO_WEEKLY_REMAINING && (
+        <div className="mt-3 flex items-start gap-2 rounded-xl border border-amber-300/80 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-950 dark:border-amber-800/70 dark:bg-amber-950/35 dark:text-amber-100">
+          <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-700 dark:text-amber-400" />
+          <span>
+            <strong>Weekly Cap Advisory:</strong> Requested{' '}
+            <strong className="tabular-nums">{request.requestedUnits.toFixed(1)} u</strong> exceeds
+            this token&apos;s current rolling weekly remaining allowance (
+            <strong className="tabular-nums">{DEMO_WEEKLY_REMAINING.toFixed(1)} u</strong> left).
+            Shop checkout will still enforce the lower of daily, weekly, and monthly caps.
+          </span>
+        </div>
+      )}
+
+      {/* Reviewer Verification Checklist (Read-Only when processed) */}
       {isApproved ? (
-        <div className="mt-4 space-y-2 rounded-xl border border-emerald-200/80 bg-emerald-50/50 p-4 dark:border-emerald-900/50 dark:bg-emerald-950/25">
-          <div className="flex items-center justify-between gap-2 text-xs font-extrabold text-emerald-900 dark:text-emerald-200">
+        <div className="mt-4 space-y-2.5 rounded-xl border border-emerald-200/80 bg-emerald-50/50 p-4 dark:border-emerald-900/50 dark:bg-emerald-950/25">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-extrabold text-emerald-900 dark:text-emerald-200">
             <span className="inline-flex items-center gap-1.5">
               <CheckCircle2 className="h-4 w-4 text-emerald-700 dark:text-emerald-400" />
               Verified Summary (Read-Only)
             </span>
-            <span className="rounded-full bg-white px-2.5 py-0.5 text-[11px] font-bold text-emerald-800 border border-emerald-200 dark:bg-charcoal-900 dark:border-emerald-800 dark:text-emerald-300">
-              Approved Cap: {Number(request.approvedDailyCap ?? request.requestedUnits).toFixed(1)} u
-            </span>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="rounded-full border border-emerald-200 bg-white px-2.5 py-0.5 text-[11px] font-bold text-charcoal-700 dark:border-emerald-800 dark:bg-charcoal-900 dark:text-sage-200">
+                Requested: {request.requestedUnits.toFixed(1)} u
+              </span>
+              <span className="rounded-full border border-emerald-200 bg-white px-2.5 py-0.5 text-[11px] font-bold text-emerald-800 dark:border-emerald-800 dark:bg-charcoal-900 dark:text-emerald-300">
+                Approved Cap: {Number(request.approvedDailyCap ?? request.requestedUnits).toFixed(1)} u
+              </span>
+            </div>
+          </div>
+          <div className="text-[11px] text-emerald-900/80 dark:text-emerald-200/80">
+            <strong>Checklist:</strong> All 3 checks verified ·{' '}
+            <strong>Decision Time:</strong> {formatIst(request.reviewedAt)} ·{' '}
+            {isFutureDate ? (
+              <span className="font-semibold text-amber-800 dark:text-amber-300">
+                Scheduled for {formatDisplayDate(request.approvedDate)} only (activates on that date)
+              </span>
+            ) : (
+              <span className="font-semibold">Active for {formatDisplayDate(request.approvedDate)} only</span>
+            )}
           </div>
           <ul className="space-y-1 text-xs text-emerald-900/90 dark:text-emerald-200/90">
             <li className="flex items-center gap-2">
@@ -229,7 +289,76 @@ function ReviewerRequestCard({ request, onDecision, onPreviewProof }) {
             </li>
           </ul>
           {request.reviewerNote && (
-            <p className="mt-2 rounded-lg border border-emerald-200/70 bg-white px-3 py-2 text-xs text-charcoal-700 dark:border-emerald-900/50 dark:bg-charcoal-900 dark:text-sage-200">
+            <p className="rounded-lg border border-emerald-200/70 bg-white px-3 py-2 text-xs text-charcoal-700 dark:border-emerald-900/50 dark:bg-charcoal-900 dark:text-sage-200">
+              <strong>Reviewer note:</strong> {request.reviewerNote}
+            </p>
+          )}
+
+          {/* Revoke Approval Control */}
+          {!showRevokeForm ? (
+            <div className="pt-1">
+              <button
+                type="button"
+                onClick={() => setShowRevokeForm(true)}
+                className="inline-flex items-center gap-1.5 rounded-full border border-red-300 bg-white px-3.5 py-1.5 text-[11px] font-bold text-red-700 transition hover:bg-red-50 dark:border-red-800 dark:bg-charcoal-900 dark:text-red-300"
+              >
+                <XCircle className="h-3.5 w-3.5" />
+                Revoke Approval
+              </button>
+            </div>
+          ) : (
+            <div className="space-y-2 rounded-xl border border-red-200 bg-white p-3 dark:border-red-900/60 dark:bg-charcoal-900">
+              <label className="block text-[11px] font-bold text-red-800 dark:text-red-300">
+                Reason required to revoke approval for {request.refId}
+              </label>
+              <div className="flex flex-wrap gap-2">
+                <input
+                  type="text"
+                  value={revokeReason}
+                  onChange={(e) => setRevokeReason(e.target.value)}
+                  placeholder="e.g., Venue booking cancelled or document discrepancy"
+                  className="min-w-[220px] flex-1 rounded-xl border border-red-200 bg-white px-3 py-1.5 text-xs dark:border-charcoal-600 dark:bg-charcoal-800 dark:text-cream-100"
+                />
+                <button
+                  type="button"
+                  disabled={revokeReason.trim().length < 3}
+                  onClick={() => {
+                    onRevoke(request.refId, revokeReason.trim());
+                    setShowRevokeForm(false);
+                    setRevokeReason('');
+                  }}
+                  className="rounded-full bg-red-700 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-red-800 disabled:cursor-not-allowed disabled:opacity-45"
+                >
+                  Confirm Revoke
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowRevokeForm(false);
+                    setRevokeReason('');
+                  }}
+                  className="rounded-full border border-sage-200 px-3 py-1.5 text-xs font-semibold text-charcoal-600 dark:border-charcoal-600 dark:text-sage-200"
+                >
+                  Cancel
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      ) : isProcessed ? (
+        <div className="mt-4 space-y-1.5 rounded-xl border border-red-200/80 bg-red-50/40 p-4 text-xs dark:border-red-900/50 dark:bg-red-950/20">
+          <div className="flex flex-wrap items-center justify-between gap-2 font-extrabold text-red-900 dark:text-red-200">
+            <span>{request.status} Summary (Read-Only)</span>
+            <span className="text-[11px] font-semibold tabular-nums">
+              Decision Time: {formatIst(request.reviewedAt)}
+            </span>
+          </div>
+          <div className="text-[11px] text-charcoal-700 dark:text-sage-200">
+            Requested: <strong>{request.requestedUnits.toFixed(1)} u</strong> · Approved Cap:{' '}
+            <strong>0.0 u</strong> · Checklist: Not approved
+          </div>
+          {request.reviewerNote && (
+            <p className="rounded-lg border border-red-200/70 bg-white px-3 py-2 text-xs text-charcoal-700 dark:border-red-900/40 dark:bg-charcoal-900 dark:text-sage-200">
               <strong>Reviewer note:</strong> {request.reviewerNote}
             </p>
           )}
@@ -310,8 +439,8 @@ function ReviewerRequestCard({ request, onDecision, onPreviewProof }) {
         </div>
       )}
 
-      {/* Action Buttons (only for non-Approved requests) */}
-      {!isApproved && (
+      {/* Action Buttons (only for Pending / More Proof requests) */}
+      {!isProcessed && (
         <>
           <div className="mt-4 flex flex-wrap items-center gap-2.5">
             <button
@@ -371,44 +500,127 @@ function ReviewerRequestCard({ request, onDecision, onPreviewProof }) {
   );
 }
 
-export function EventApprovalsView({ onDecisionToast }) {
-  const { eventRequests, reviewEventRequest } = useEventRequests();
+export function EventApprovalsView({ onAuditLogged }) {
+  const {
+    eventRequests,
+    activeDemoDate,
+    reviewEventRequest,
+    revokeEventApproval,
+    resetEventDemoState,
+  } = useEventRequests();
   const [previewModal, setPreviewModal] = useState(null);
+  const [localNotice, setLocalNotice] = useState('');
 
   const pendingRequests = eventRequests.filter(
     (r) => r.status === 'Pending Review' || r.status === 'More Proof Requested'
   );
   const processedRequests = eventRequests.filter(
-    (r) => r.status === 'Approved' || r.status === 'Rejected'
+    (r) => r.status === 'Approved' || r.status === 'Rejected' || r.status === 'Revoked'
   );
+
+  const postAuditLog = async (action, targetId, summary, details) => {
+    try {
+      await apiRequest('/api/admin/audit-logs', {
+        method: 'POST',
+        body: JSON.stringify({ action, target_id: targetId, summary, details }),
+      });
+      onAuditLogged?.();
+    } catch {
+      // Keep UI responsive even if backend audit endpoint is temporarily unreachable
+    }
+  };
 
   const handleDecision = (refId, payload) => {
     const updated = reviewEventRequest(refId, payload);
     if (!updated) return;
     if (payload.decision === 'Approved') {
-      onDecisionToast?.(
-        `Approved ${refId}: 1-day event cap set to ${updated.approvedDailyCap.toFixed(
-          1
-        )} u for ${formatDisplayDate(updated.approvedDate)}. Verify Customer quota boost is now live.`
-      );
+      const isFuture = updated.approvedDate > activeDemoDate;
+      const isPast = updated.approvedDate < activeDemoDate;
+      const msg = isFuture
+        ? `Approved ${refId}: ${updated.approvedDailyCap.toFixed(
+            1
+          )} u scheduled for ${formatDisplayDate(
+            updated.approvedDate
+          )} only (activates on that date in Verify Customer).`
+        : isPast
+          ? `Approved ${refId}: ${updated.approvedDailyCap.toFixed(
+              1
+            )} u expired (${formatDisplayDate(
+              updated.approvedDate
+            )} is before active demo date ${formatDisplayDate(activeDemoDate)}).`
+          : `Approved ${refId}: 1-day event cap set to ${updated.approvedDailyCap.toFixed(
+              1
+            )} u for ${formatDisplayDate(updated.approvedDate)} (is now live in Verify Customer).`;
+      setLocalNotice(msg);
+      postAuditLog('event.approved', refId, msg, {
+        approved_daily_cap: updated.approvedDailyCap,
+        approved_date: updated.approvedDate,
+        note: updated.reviewerNote,
+      });
     } else if (payload.decision === 'More Proof Requested') {
-      onDecisionToast?.(`Updated ${refId}: More proof requested. Citizen notification sent.`);
+      const msg = `Updated ${refId}: More proof requested. Citizen notification sent.`;
+      setLocalNotice(msg);
+      postAuditLog('event.more_proof_requested', refId, msg, { note: updated.reviewerNote });
     } else {
-      onDecisionToast?.(`Updated ${refId}: Request rejected. Citizen notification sent.`);
+      const msg = `Updated ${refId}: Request rejected. Citizen notification sent.`;
+      setLocalNotice(msg);
+      postAuditLog('event.rejected', refId, msg, { note: updated.reviewerNote });
     }
+  };
+
+  const handleRevoke = (refId, reason) => {
+    const updated = revokeEventApproval(refId, reason);
+    if (!updated) return;
+    const msg = `Revoked approval for ${refId}. Reason: ${updated.reviewerNote}`;
+    setLocalNotice(msg);
+    postAuditLog('event.revoked', refId, msg, { note: updated.reviewerNote });
+  };
+
+  const handleResetDemo = () => {
+    resetEventDemoState();
+    const msg = 'Event demo queue reset to initial seed (EVT-SIM-204 Pending, EVT-SIM-201 Approved).';
+    setLocalNotice(msg);
+    postAuditLog('event.demo_reset', 'event_queue', msg, {});
   };
 
   return (
     <div className="space-y-6">
       {/* Independent Reviewer Disclaimer Banner */}
-      <div className="flex items-start gap-2.5 rounded-2xl border border-amber-300/80 bg-amber-50 px-4 py-3 text-xs leading-relaxed text-amber-950 dark:border-amber-800/70 dark:bg-amber-950/35 dark:text-amber-100">
-        <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-700 dark:text-amber-400" />
-        <span>
-          <strong>Simulated Human / Excise Reviewer View (Demo Only)</strong> · In production, an
-          independent government/excise officer approves requests — shopkeepers cannot approve
-          their own customers.
-        </span>
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-300/80 bg-amber-50 px-4 py-3 text-xs leading-relaxed text-amber-950 dark:border-amber-800/70 dark:bg-amber-950/35 dark:text-amber-100">
+        <div className="flex items-start gap-2.5">
+          <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-700 dark:text-amber-400" />
+          <span>
+            <strong>Simulated Human / Excise Reviewer View (Demo Only)</strong> · In production, an
+            independent government/excise officer approves requests — shopkeepers cannot approve
+            their own customers.
+          </span>
+        </div>
+        <button
+          type="button"
+          onClick={handleResetDemo}
+          className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-amber-400 bg-white px-3 py-1.5 text-[11px] font-bold text-amber-900 transition hover:bg-amber-100/60 dark:border-amber-700 dark:bg-charcoal-900 dark:text-amber-200"
+        >
+          <RotateCcw className="h-3 w-3" />
+          Reset Event Demo State
+        </button>
       </div>
+
+      {localNotice && (
+        <div className="flex items-center justify-between gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-semibold text-emerald-900 dark:border-emerald-900/60 dark:bg-emerald-950/35 dark:text-emerald-200">
+          <span className="inline-flex items-center gap-2">
+            <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-700 dark:text-emerald-400" />
+            {localNotice}
+          </span>
+          <button
+            type="button"
+            onClick={() => setLocalNotice('')}
+            className="rounded-full p-1 text-emerald-800 hover:bg-emerald-100 dark:text-emerald-300"
+            aria-label="Dismiss notice"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      )}
 
       {/* Pending Review Section */}
       <section className="space-y-3">
@@ -433,7 +645,9 @@ export function EventApprovalsView({ onDecisionToast }) {
               <ReviewerRequestCard
                 key={request.refId}
                 request={request}
+                activeDemoDate={activeDemoDate}
                 onDecision={handleDecision}
+                onRevoke={handleRevoke}
                 onPreviewProof={setPreviewModal}
               />
             ))}
@@ -448,7 +662,7 @@ export function EventApprovalsView({ onDecisionToast }) {
             Processed / Approved ({processedRequests.length})
           </h3>
           <p className="mt-0.5 text-xs text-charcoal-600 dark:text-sage-300">
-            Read-only audit summaries for previously approved or rejected requests.
+            Read-only audit summaries for previously approved, rejected, or revoked requests.
           </p>
         </div>
 
@@ -457,7 +671,9 @@ export function EventApprovalsView({ onDecisionToast }) {
             <ReviewerRequestCard
               key={request.refId}
               request={request}
+              activeDemoDate={activeDemoDate}
               onDecision={handleDecision}
+              onRevoke={handleRevoke}
               onPreviewProof={setPreviewModal}
             />
           ))}

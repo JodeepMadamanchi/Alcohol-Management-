@@ -3,6 +3,7 @@ import express from 'express';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import {
+  COUNTABLE_STATUSES,
   DEMO_ACCOUNTS,
   DEMO_PASSWORD_PLAIN,
   DEMO_POLICY_DISCLAIMER,
@@ -169,13 +170,22 @@ export function createApiRouter(store) {
     }
 
     const token = createAccessToken(user.id, user.role);
+    const roleLabel =
+      user.role === 'government_admin'
+        ? 'Govt / Excise Admin'
+        : user.role === 'shopkeeper'
+          ? 'Shopkeeper'
+          : user.role === 'healthcare'
+            ? 'Public Health'
+            : 'Citizen';
     logAuditEvent(store, {
       action: 'auth.login_success',
       targetType: 'user',
       targetId: user.id,
       actorUser: user,
-      summary: `User signed in with role '${user.role}'`,
-      details: { role: user.role },
+      actorEmail: user.email,
+      summary: `Signed in as ${user.email} (${roleLabel})`,
+      details: { role: user.role, role_label: roleLabel },
     });
     return res.json({
       access_token: token,
@@ -291,15 +301,16 @@ export function createApiRouter(store) {
   router.get('/citizen/alerts', requireRoles('citizen'), (req, res) => {
     const profile = getCitizenProfile(req.user);
     if (!profile) return res.status(404).json({ detail: 'Citizen profile not found.' });
+    const txnById = new Map(store.transactions.map((t) => [t.id, t]));
     const alerts = store.riskAlerts
       .filter((a) => a.citizen_profile_id === profile.id)
       .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
       .map((a) => ({
         id: a.id,
         transaction_id: a.transaction_id,
+        transaction_ref: txnById.get(a.transaction_id)?.reference_code || null,
         alert_type: a.alert_type,
         severity: a.severity,
-        score: a.score,
         model_type: a.model_type,
         explanation_summary: a.explanation_summary,
         contributing_factors: a.contributing_factors,
@@ -338,57 +349,97 @@ export function createApiRouter(store) {
   router.get('/citizen/disputes', requireRoles('citizen'), (req, res) => {
     const profile = getCitizenProfile(req.user);
     if (!profile) return res.status(404).json({ detail: 'Citizen profile not found.' });
+    const txnById = new Map(store.transactions.map((t) => [t.id, t]));
     const disputes = store.disputes
       .filter((d) => d.citizen_profile_id === profile.id)
       .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
-      .map((d) => ({
-        id: d.id,
-        transaction_id: d.transaction_id,
-        reason: d.reason,
-        status: d.status,
-        resolution_note: d.resolution_note,
-        created_at: d.created_at,
-        resolved_at: d.resolved_at,
-      }));
+      .map((d) => {
+        const txn = d.transaction_id ? txnById.get(d.transaction_id) : null;
+        return {
+          id: d.id,
+          dispute_code: d.dispute_code || `DSP-SIM-${100 + d.id}`,
+          transaction_id: d.transaction_id,
+          transaction_ref: txn?.reference_code || null,
+          reason_category: d.reason_category || 'Not my purchase',
+          reason: d.reason,
+          proof_filename: d.proof_filename || null,
+          units_restored: Boolean(d.units_restored),
+          status: d.status,
+          resolution_note: d.resolution_note,
+          created_at: d.created_at,
+          resolved_at: d.resolved_at,
+        };
+      });
     return res.json({ disputes });
   });
 
   router.post('/citizen/disputes', requireRoles('citizen'), (req, res) => {
     const profile = getCitizenProfile(req.user);
     if (!profile) return res.status(404).json({ detail: 'Citizen profile not found.' });
-    const txnId = Number(req.body?.transaction_id);
+    const reasonCategory = String(req.body?.reason_category || 'Not my purchase').trim().slice(0, 120);
+    const optionalTxnAllowed = ['Event pass limit not applied', 'Other issue'].includes(reasonCategory);
+    const rawTxnId = req.body?.transaction_id;
+    const hasTxnId = rawTxnId !== null && rawTxnId !== undefined && rawTxnId !== '';
     const reason = String(req.body?.reason || '').trim();
+    const proofFilename = req.body?.proof_filename
+      ? String(req.body.proof_filename).trim().slice(0, 140)
+      : null;
+
     if (reason.length < 5) return res.status(400).json({ detail: 'Reason must be at least 5 characters.' });
 
-    const txn = store.transactions.find((t) => t.id === txnId && t.citizen_profile_id === profile.id);
-    if (!txn) return res.status(404).json({ detail: 'Transaction not found for this citizen.' });
+    let txn = null;
+    if (hasTxnId) {
+      const txnId = Number(rawTxnId);
+      txn = store.transactions.find((t) => t.id === txnId && t.citizen_profile_id === profile.id) || null;
+      if (!txn) return res.status(404).json({ detail: 'Transaction not found for this citizen.' });
+    } else if (!optionalTxnAllowed) {
+      return res.status(400).json({ detail: 'Please select a transaction for this dispute reason.' });
+    }
 
+    const nextId = store.seq.dispute++;
     const dispute = {
-      id: store.seq.dispute++,
-      transaction_id: txn.id,
+      id: nextId,
+      dispute_code: `DSP-SIM-${100 + nextId}`,
+      transaction_id: txn ? txn.id : null,
       citizen_profile_id: profile.id,
+      reason_category: reasonCategory,
       reason: reason.slice(0, 1000),
+      proof_filename: proofFilename,
+      units_restored: false,
       status: 'open',
       resolution_note: null,
       resolved_by_user_id: null,
       created_at: new Date().toISOString(),
       resolved_at: null,
     };
-    txn.status = 'disputed';
+    if (txn) txn.status = 'disputed';
     store.disputes.push(dispute);
 
     logAuditEvent(store, {
       action: 'dispute.created',
       targetType: 'dispute',
-      targetId: dispute.id,
+      targetId: dispute.dispute_code,
       actorUser: req.user,
-      summary: `Citizen disputed transaction ${txn.reference_code}`,
-      details: { transaction_ref: txn.reference_code },
+      actorEmail: req.user.email,
+      summary: txn
+        ? `Citizen filed dispute ${dispute.dispute_code} on ${txn.reference_code}`
+        : `Citizen filed dispute ${dispute.dispute_code} (${reasonCategory})`,
+      details: {
+        dispute_code: dispute.dispute_code,
+        transaction_ref: txn?.reference_code || null,
+        reason_category: reasonCategory,
+        has_proof: Boolean(proofFilename),
+      },
     });
 
     return res.status(201).json({
       id: dispute.id,
+      dispute_code: dispute.dispute_code,
       transaction_id: dispute.transaction_id,
+      transaction_ref: txn?.reference_code || null,
+      reason_category: dispute.reason_category,
+      proof_filename: dispute.proof_filename,
+      units_restored: false,
       status: dispute.status,
       reason: dispute.reason,
       created_at: dispute.created_at,
@@ -1339,9 +1390,9 @@ export function createApiRouter(store) {
   });
 
   router.get('/admin/transactions', requireRoles('government_admin'), (req, res) => {
-    const limit = Math.max(1, Math.min(Number(req.query.limit) || 100, 300));
+    const limit = Math.max(1, Math.min(Number(req.query.limit) || 150, 300));
     const statusFilter = req.query.status_filter ? String(req.query.status_filter) : null;
-    const validStatuses = new Set(['completed', 'flagged', 'blocked_policy_limit', 'disputed']);
+    const validStatuses = new Set(['completed', 'flagged', 'blocked_policy_limit', 'disputed', 'refunded_dispute']);
     if (statusFilter && !validStatuses.has(statusFilter)) {
       return res.status(400).json({ detail: `Invalid status filter '${statusFilter}'.` });
     }
@@ -1354,7 +1405,7 @@ export function createApiRouter(store) {
       .map((t) => ({
         id: t.id,
         reference_code: t.reference_code,
-        civitrack_id: citizenById.get(t.citizen_profile_id)?.civitrack_id || 'CVT-UNKNOWN',
+        civitrack_id: citizenById.get(t.citizen_profile_id)?.civitrack_id || 'CTK-UNKNOWN',
         shop_name: shopById.get(t.shop_id)?.name || 'Unknown Shop',
         district: t.district,
         zone: t.zone,
@@ -1371,25 +1422,38 @@ export function createApiRouter(store) {
   router.get('/admin/alerts', requireRoles('government_admin'), (req, res) => {
     const reviewStatus = req.query.review_status ? String(req.query.review_status) : null;
     const citizenById = new Map(store.citizenProfiles.map((c) => [c.id, c]));
+    const txnById = new Map(store.transactions.map((t) => [t.id, t]));
     const alerts = store.riskAlerts
       .filter((a) => (!reviewStatus ? true : a.review_status === reviewStatus))
       .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
-      .map((a) => ({
-        id: a.id,
-        transaction_id: a.transaction_id,
-        civitrack_id: citizenById.get(a.citizen_profile_id)?.civitrack_id || 'CVT-UNKNOWN',
-        alert_type: a.alert_type,
-        severity: a.severity,
-        score: a.score,
-        model_type: a.model_type,
-        explanation_summary: a.explanation_summary,
-        contributing_factors: a.contributing_factors,
-        review_status: a.review_status,
-        review_note: a.review_note,
-        reviewed_at: a.reviewed_at,
-        created_at: a.created_at,
-        is_simulated: a.is_simulated,
-      }));
+      .map((a) => {
+        const txn = txnById.get(a.transaction_id) || null;
+        const openDispute = store.disputes.find(
+          (d) =>
+            d.transaction_id === a.transaction_id &&
+            (d.status === 'open' || d.status === 'under_review')
+        );
+        return {
+          id: a.id,
+          transaction_id: a.transaction_id,
+          transaction_ref: txn?.reference_code || null,
+          transaction_units: txn?.total_units ?? null,
+          transaction_zone: txn?.zone || null,
+          transaction_occurred_at: txn?.occurred_at || null,
+          open_dispute_code: openDispute ? openDispute.dispute_code || `DSP-SIM-${100 + openDispute.id}` : null,
+          civitrack_id: citizenById.get(a.citizen_profile_id)?.civitrack_id || 'CTK-UNKNOWN',
+          alert_type: a.alert_type,
+          severity: a.severity,
+          model_type: a.model_type,
+          explanation_summary: a.explanation_summary,
+          contributing_factors: a.contributing_factors,
+          review_status: a.review_status,
+          review_note: a.review_note,
+          reviewed_at: a.reviewed_at,
+          created_at: a.created_at,
+          is_simulated: a.is_simulated,
+        };
+      });
     return res.json({ alerts });
   });
 
@@ -1400,20 +1464,23 @@ export function createApiRouter(store) {
     const status = String(req.body?.review_status || '');
     const note = String(req.body?.review_note || '').trim();
     if (!['cleared', 'escalated', 'pending_review'].includes(status) || note.length < 3) {
-      return res.status(400).json({ detail: 'Invalid review_status or review_note.' });
+      return res.status(400).json({ detail: 'A review note (min 3 characters) is required before taking action.' });
     }
     alert.review_status = status;
     alert.review_note = note.slice(0, 1000);
     alert.reviewed_by_user_id = req.user.id;
     alert.reviewed_at = new Date().toISOString();
 
+    const auditAction =
+      status === 'cleared' ? 'alert.cleared' : status === 'escalated' ? 'alert.escalated' : 'alert.reviewed';
     logAuditEvent(store, {
-      action: 'alert.reviewed',
+      action: auditAction,
       targetType: 'risk_alert',
       targetId: alert.id,
       actorUser: req.user,
-      summary: `Admin marked alert #${alert.id} as '${alert.review_status}'`,
-      details: { review_status: alert.review_status, model_type: alert.model_type },
+      actorEmail: req.user.email,
+      summary: `Govt / Excise Admin marked alert #${alert.id} as '${alert.review_status}'`,
+      details: { review_status: alert.review_status, model_type: alert.model_type, note: alert.review_note },
     });
     return res.json({
       id: alert.id,
@@ -1481,17 +1548,28 @@ export function createApiRouter(store) {
     const txnById = new Map(store.transactions.map((t) => [t.id, t]));
     const disputes = [...store.disputes]
       .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
-      .map((d) => ({
-        id: d.id,
-        transaction_id: d.transaction_id,
-        transaction_ref: txnById.get(d.transaction_id)?.reference_code || 'TXN-UNKNOWN',
-        civitrack_id: citizenById.get(d.citizen_profile_id)?.civitrack_id || 'CVT-UNKNOWN',
-        reason: d.reason,
-        status: d.status,
-        resolution_note: d.resolution_note,
-        created_at: d.created_at,
-        resolved_at: d.resolved_at,
-      }));
+      .map((d) => {
+        const txn = d.transaction_id ? txnById.get(d.transaction_id) : null;
+        return {
+          id: d.id,
+          dispute_code: d.dispute_code || `DSP-SIM-${100 + d.id}`,
+          transaction_id: d.transaction_id,
+          transaction_ref: txn?.reference_code || null,
+          transaction_zone: txn?.zone || null,
+          transaction_units: txn?.total_units ?? null,
+          transaction_status: txn?.status || null,
+          transaction_occurred_at: txn?.occurred_at || null,
+          civitrack_id: citizenById.get(d.citizen_profile_id)?.civitrack_id || 'CTK-UNKNOWN',
+          reason_category: d.reason_category || 'Not my purchase',
+          reason: d.reason,
+          proof_filename: d.proof_filename || null,
+          units_restored: Boolean(d.units_restored),
+          status: d.status,
+          resolution_note: d.resolution_note,
+          created_at: d.created_at,
+          resolved_at: d.resolved_at,
+        };
+      });
     return res.json({ disputes });
   });
 
@@ -1501,26 +1579,68 @@ export function createApiRouter(store) {
     if (!dispute) return res.status(404).json({ detail: 'Dispute not found.' });
     const status = String(req.body?.status || '');
     const note = String(req.body?.resolution_note || '').trim();
+    const restoreUnits = Boolean(req.body?.restore_units);
     if (!['under_review', 'resolved', 'rejected'].includes(status) || note.length < 3) {
-      return res.status(400).json({ detail: 'Invalid status or resolution_note.' });
+      return res.status(400).json({ detail: 'A resolution note (min 3 characters) is required.' });
     }
     dispute.status = status;
     dispute.resolution_note = note.slice(0, 1000);
     dispute.resolved_by_user_id = req.user.id;
+    const txn = dispute.transaction_id
+      ? store.transactions.find((t) => t.id === dispute.transaction_id) || null
+      : null;
+
     if (status === 'resolved' || status === 'rejected') {
       dispute.resolved_at = new Date().toISOString();
     }
+    if (status === 'resolved' && restoreUnits && txn) {
+      txn.status = 'refunded_dispute';
+      dispute.units_restored = true;
+    }
+
+    const code = dispute.dispute_code || `DSP-SIM-${100 + dispute.id}`;
+    const profile = store.citizenProfiles.find((c) => c.id === dispute.citizen_profile_id);
+    if (profile && (status === 'resolved' || status === 'rejected')) {
+      store.notifications.push({
+        id: store.seq.notification++,
+        user_id: profile.user_id,
+        category: 'alert',
+        title:
+          status === 'resolved'
+            ? dispute.units_restored
+              ? `Dispute ${code} resolved — allowance restored`
+              : `Dispute ${code} resolved`
+            : `Dispute ${code} rejected`,
+        message:
+          status === 'resolved' && dispute.units_restored && txn
+            ? `${txn.total_units.toFixed(1)} u from ${txn.reference_code} has been restored to your allowance. Reviewer note: ${dispute.resolution_note}`
+            : `Reviewer note: ${dispute.resolution_note}`,
+        is_read: false,
+        created_at: new Date().toISOString(),
+      });
+    }
+
+    const auditAction =
+      status === 'resolved' ? 'dispute.resolved' : status === 'rejected' ? 'dispute.rejected' : 'dispute.under_review';
     logAuditEvent(store, {
-      action: 'dispute.updated',
+      action: auditAction,
       targetType: 'dispute',
-      targetId: dispute.id,
+      targetId: code,
       actorUser: req.user,
-      summary: `Dispute #${dispute.id} updated to '${dispute.status}'`,
-      details: { status: dispute.status },
+      actorEmail: req.user.email,
+      summary: `Dispute ${code} marked '${dispute.status}'${dispute.units_restored && txn ? ` (${txn.total_units.toFixed(1)} u restored)` : ''}`,
+      details: {
+        status: dispute.status,
+        units_restored: dispute.units_restored,
+        transaction_ref: txn?.reference_code || null,
+        note: dispute.resolution_note,
+      },
     });
     return res.json({
       id: dispute.id,
+      dispute_code: code,
       status: dispute.status,
+      units_restored: Boolean(dispute.units_restored),
       resolution_note: dispute.resolution_note,
       resolved_at: dispute.resolved_at,
     });
@@ -1528,6 +1648,23 @@ export function createApiRouter(store) {
 
   router.get('/admin/policy', requireRoles('government_admin'), (_req, res) => {
     const p = getActivePolicy(store);
+    const history = [...store.policySettings]
+      .sort((a, b) => b.version - a.version)
+      .map((item) => {
+        const actor = item.updated_by_user_id
+          ? store.users.find((u) => u.id === item.updated_by_user_id)
+          : null;
+        return {
+          version: item.version,
+          is_active: item.is_active,
+          daily_limit_units: item.daily_limit_units,
+          weekly_limit_units: item.weekly_limit_units,
+          monthly_limit_units: item.monthly_limit_units,
+          change_reason: item.change_reason,
+          updated_by_email: actor?.email || 'system.seed@civitrack.local',
+          updated_at: item.updated_at,
+        };
+      });
     return res.json({
       version: p.version,
       daily_limit_units: p.daily_limit_units,
@@ -1537,6 +1674,12 @@ export function createApiRouter(store) {
       disclaimer: p.disclaimer,
       change_reason: p.change_reason,
       updated_at: p.updated_at,
+      state_rules: {
+        legal_age: '21+ Karnataka',
+        sale_hours: '10:00 AM – 10:30 PM IST (Demo)',
+        dry_days: 'Enforced',
+      },
+      history,
     });
   });
 
@@ -1566,19 +1709,31 @@ export function createApiRouter(store) {
 
   router.get('/admin/forecasts', requireRoles('government_admin'), (req, res) => {
     const zone = req.query.zone ? String(req.query.zone) : null;
-    const forecasts = store.demandForecasts
+    const rawActiveDate = String(req.query.active_date || '').trim();
+    const baseValid = /^\d{4}-\d{2}-\d{2}$/.test(rawActiveDate);
+    const rawSorted = store.demandForecasts
       .filter((f) => (!zone ? true : f.zone === zone))
-      .sort((a, b) => a.forecast_date.localeCompare(b.forecast_date) || a.zone.localeCompare(b.zone))
-      .map((f) => ({
-        district: f.district,
-        zone: f.zone,
-        forecast_date: f.forecast_date,
-        predicted_units: f.predicted_units,
-        lower_bound_units: f.lower_bound_units,
-        upper_bound_units: f.upper_bound_units,
-        model_name: f.model_name,
-        is_simulated: f.is_simulated,
-      }));
+      .sort((a, b) => a.forecast_date.localeCompare(b.forecast_date) || a.zone.localeCompare(b.zone));
+    const uniqueDates = [...new Set(rawSorted.map((f) => f.forecast_date))];
+    const dateMap = new Map();
+    if (baseValid && uniqueDates.length > 0) {
+      const [y, m, d] = rawActiveDate.split('-').map(Number);
+      uniqueDates.forEach((orig, idx) => {
+        const dt = new Date(Date.UTC(y, m - 1, d + idx + 1));
+        const iso = `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, '0')}-${String(dt.getUTCDate()).padStart(2, '0')}`;
+        dateMap.set(orig, iso);
+      });
+    }
+    const forecasts = rawSorted.map((f) => ({
+      district: f.district,
+      zone: f.zone,
+      forecast_date: dateMap.get(f.forecast_date) || f.forecast_date,
+      predicted_units: f.predicted_units,
+      lower_bound_units: f.lower_bound_units,
+      upper_bound_units: f.upper_bound_units,
+      model_name: f.model_name,
+      is_simulated: f.is_simulated,
+    }));
     return res.json({
       forecasts,
       disclaimer: 'Simulated demand forecasts for hackathon demonstration only.',
@@ -1610,11 +1765,41 @@ export function createApiRouter(store) {
   });
 
   router.get('/admin/audit-logs', requireRoles('government_admin'), (req, res) => {
-    const limit = Math.max(1, Math.min(Number(req.query.limit) || 100, 300));
+    const limit = Math.max(1, Math.min(Number(req.query.limit) || 200, 500));
     const logs = [...store.auditLogs]
       .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
       .slice(0, limit);
     return res.json({ logs });
+  });
+
+  // Append-only audit log hook for Event Limit Approvals decisions taken in Govt / Excise Admin Portal
+  router.post('/admin/audit-logs', requireRoles('government_admin'), (req, res) => {
+    const allowedActions = new Set([
+      'event.approved',
+      'event.rejected',
+      'event.more_proof_requested',
+      'event.revoked',
+      'event.demo_reset',
+    ]);
+    const action = String(req.body?.action || '').trim();
+    if (!allowedActions.has(action)) {
+      return res.status(400).json({ detail: 'Unsupported audit log action.' });
+    }
+    const targetId = req.body?.target_id ? String(req.body.target_id).slice(0, 80) : null;
+    const summary = String(req.body?.summary || '').trim().slice(0, 255);
+    if (!summary) {
+      return res.status(400).json({ detail: 'Audit summary is required.' });
+    }
+    const entry = logAuditEvent(store, {
+      action,
+      targetType: 'event_request',
+      targetId,
+      actorUser: req.user,
+      actorEmail: req.user.email,
+      summary,
+      details: typeof req.body?.details === 'object' && req.body.details ? req.body.details : {},
+    });
+    return res.status(201).json({ entry });
   });
 
   // Dedicated Government Admin aggregate-only referral summary (ZERO individual IDs, codes, messages, contacts, or feedback)
@@ -1628,12 +1813,40 @@ export function createApiRouter(store) {
     });
   });
 
+  const getSuppressedCohortMeta = () => {
+    const citizenMap = new Map(store.citizenProfiles.map((c) => [c.id, c]));
+    const buckets = new Map();
+    for (const t of store.transactions) {
+      if (!COUNTABLE_STATUSES.has(t.status)) continue;
+      const c = citizenMap.get(t.citizen_profile_id);
+      if (!c || !c.share_anonymised_trends) continue;
+      const key = `${t.district}||${t.zone}||${c.age_band}`;
+      if (!buckets.has(key)) buckets.set(key, new Set());
+      buckets.get(key).add(c.id);
+    }
+    let suppressedCount = 0;
+    const minCohort = config.healthcareMinCohortSize;
+    for (const set of buckets.values()) {
+      if (set.size < minCohort) suppressedCount += 1;
+    }
+    return {
+      suppressed_cohorts_count: suppressedCount,
+      suppressed_age_bands: ['21–24', '45–54', '55+'],
+      timeframe_label: '90-Day Aggregate Window · Separate District-Scale Demo Cohorts',
+    };
+  };
+
   // --- Healthcare ---
   router.get('/healthcare/areas', requireRoles('healthcare', 'government_admin'), (_req, res) => {
-    const areas = getHealthcareAreaAggregates(store, config.healthcareMinCohortSize);
+    const areas = getHealthcareAreaAggregates(store, config.healthcareMinCohortSize)
+      .sort((a, b) => b.total_units - a.total_units);
+    const meta = getSuppressedCohortMeta();
     return res.json({
       min_cohort_size: config.healthcareMinCohortSize,
       areas,
+      suppressed_cohorts_count: meta.suppressed_cohorts_count,
+      suppressed_age_bands: meta.suppressed_age_bands,
+      timeframe_label: meta.timeframe_label,
       privacy_note: `Aggregated, anonymised trends only. Cohorts with fewer than ${config.healthcareMinCohortSize} distinct citizens are suppressed.`,
       is_simulated: true,
     });
@@ -1641,6 +1854,7 @@ export function createApiRouter(store) {
 
   router.get('/healthcare/trends', requireRoles('healthcare', 'government_admin'), (_req, res) => {
     const rows = getHealthcareAreaAggregates(store, config.healthcareMinCohortSize);
+    const meta = getSuppressedCohortMeta();
     const totalUnits = Math.round(rows.reduce((a, r) => a + r.total_units, 0) * 100) / 100;
     const totalTxns = rows.reduce((a, r) => a + r.transaction_count, 0);
     const byAgeBand = new Map();
@@ -1664,6 +1878,7 @@ export function createApiRouter(store) {
     return res.json({
       summary: {
         qualifying_cohorts: rows.length,
+        suppressed_cohorts_count: meta.suppressed_cohorts_count,
         total_transactions: totalTxns,
         total_units: totalUnits,
         min_referral_threshold: minCohort,
@@ -1674,7 +1889,9 @@ export function createApiRouter(store) {
         confidential_referrals: modeCountsSuppressed ? null : confRef,
         confidential_referrals_suppressed: modeCountsSuppressed,
       },
-      by_age_band: [...byAgeBand.values()],
+      by_age_band: [...byAgeBand.values()].sort((a, b) => a.age_band.localeCompare(b.age_band)),
+      suppressed_age_bands: meta.suppressed_age_bands,
+      timeframe_label: meta.timeframe_label,
       privacy_note:
         `No identifiable citizen records are accessible to healthcare accounts. Referral counts represent requests, NOT distinct citizens, and counts below ${minCohort} (including mode splits that could reveal a small group) are suppressed.`,
       is_simulated: true,
@@ -1682,26 +1899,77 @@ export function createApiRouter(store) {
   });
 
   router.get('/healthcare/demand-planning', requireRoles('healthcare', 'government_admin'), (_req, res) => {
+    const cohorts = getHealthcareAreaAggregates(store, config.healthcareMinCohortSize);
     const byArea = new Map();
-    for (const f of store.demandForecasts) {
-      const key = `${f.district}||${f.zone}`;
-      if (!byArea.has(key)) byArea.set(key, { district: f.district, zone: f.zone, sum: 0, count: 0 });
+    for (const c of cohorts) {
+      const key = `${c.district}||${c.zone}`;
+      if (!byArea.has(key)) {
+        byArea.set(key, { district: c.district, zone: c.zone, total_units: 0, transaction_count: 0 });
+      }
       const b = byArea.get(key);
-      b.sum += f.predicted_units;
-      b.count += 1;
+      b.total_units = Math.round((b.total_units + c.total_units) * 100) / 100;
+      b.transaction_count += c.transaction_count;
     }
+
+    // Ensure Mysuru (Devaraja Mohalla) appears with a realistic small-district baseline for outreach planning
+    if (!byArea.has('Mysuru||Devaraja Mohalla')) {
+      const mysuruTxns = store.transactions.filter(
+        (t) => COUNTABLE_STATUSES.has(t.status) && t.district === 'Mysuru' && t.zone === 'Devaraja Mohalla'
+      );
+      if (mysuruTxns.length > 0) {
+        const mysuruUnits = Math.round(mysuruTxns.reduce((a, t) => a + Number(t.total_units), 0) * 100) / 100;
+        byArea.set('Mysuru||Devaraja Mohalla', {
+          district: 'Mysuru',
+          zone: 'Devaraja Mohalla',
+          total_units: mysuruUnits,
+          transaction_count: mysuruTxns.length,
+        });
+      }
+    }
+
+    // Map clinic capacity from active Demo Verified vs Pending Verification resources per zone
     const planning = [...byArea.values()]
-      .sort((a, b) => b.sum - a.sum)
-      .map((b) => ({
-        district: b.district,
-        zone: b.zone,
-        predicted_total_units: Math.round(b.sum * 100) / 100,
-        avg_daily_units: Math.round((b.count ? b.sum / b.count : 0) * 100) / 100,
-        is_simulated: true,
-      }));
+      .sort((a, b) => b.total_units - a.total_units)
+      .map((b) => {
+        const exactVerified = store.supportResources.filter(
+          (r) =>
+            r.is_active &&
+            r.verification_status === 'verified' &&
+            r.district === b.district &&
+            (r.zone === b.zone || r.zone === 'Citywide')
+        );
+        const zoneSpecificVerified = store.supportResources.filter(
+          (r) => r.is_active && r.verification_status === 'verified' && r.district === b.district && r.zone === b.zone
+        );
+        const pendingZone = store.supportResources.filter(
+          (r) => r.is_active && r.verification_status === 'unverified' && r.district === b.district && r.zone === b.zone
+        );
+        const estimatedSessions = Math.max(4, Math.round(b.total_units / 10));
+        // Each zone-specific verified clinic supports ~22 sessions/mo; citywide helpline covers ~8 overflow sessions/mo
+        const verifiedCapacitySessions =
+          zoneSpecificVerified.length * 22 + (exactVerified.some((r) => r.zone === 'Citywide') ? 8 : 0);
+        const isBengaluru = b.district === 'Bengaluru Urban';
+        return {
+          district: b.district,
+          zone: b.zone,
+          display_label: isBengaluru ? b.zone : `${b.zone} (${b.district})`,
+          cohort_total_units: b.total_units,
+          predicted_total_units: b.total_units,
+          estimated_outreach_sessions: estimatedSessions,
+          verified_clinic_capacity: verifiedCapacitySessions,
+          zone_verified_clinics: zoneSpecificVerified.length,
+          pending_verification_count: pendingZone.length,
+          capacity_gap: verifiedCapacitySessions < estimatedSessions,
+          avg_daily_units: Math.round((b.total_units / 90) * 100) / 100,
+          is_simulated: true,
+        };
+      });
+
     return res.json({
       planning,
-      disclaimer: 'Illustrative simulated forecast for voluntary support planning only.',
+      timeframe_label: '90-Day Aggregate Window · Separate District-Scale Demo Cohorts',
+      disclaimer:
+        'Illustrative simulated outreach demand scaled proportionally to 90-day Area Cohorts (approx. 1 session per 10 u) vs. Demo Verified clinic capacity.',
       is_simulated: true,
     });
   });
@@ -1962,6 +2230,17 @@ export function createApiRouter(store) {
 
     const resourceById = new Map(store.supportResources.map((r) => [r.id, r]));
 
+    const STATUS_PRIORITY = {
+      requested: 0,
+      needs_more_help: 1,
+      acknowledged: 2,
+      in_progress: 3,
+      support_offered: 4,
+      confirmed_received: 5,
+      closed: 6,
+      withdrawn: 7,
+    };
+    const DEMO_REF_MS = Date.now();
     const items = store.supportReferrals
       .filter((r) => {
         if (statusFilter && r.status !== statusFilter) return false;
@@ -1973,9 +2252,18 @@ export function createApiRouter(store) {
         if (search && !r.referral_code.includes(search)) return false;
         return true;
       })
-      .sort((a, b) => new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime())
+      .sort((a, b) => {
+        const pa = STATUS_PRIORITY[a.status] ?? 99;
+        const pb = STATUS_PRIORITY[b.status] ?? 99;
+        if (pa !== pb) return pa - pb;
+        return new Date(a.opted_in_at).getTime() - new Date(b.opted_in_at).getTime();
+      })
       .map((r) => {
         const resObj = resourceById.get(r.resource_id);
+        const ageDays = Math.max(
+          0,
+          Math.floor((DEMO_REF_MS - new Date(r.opted_in_at).getTime()) / 86400000)
+        );
         return {
           id: r.id,
           referral_code: r.referral_code,
@@ -1997,6 +2285,7 @@ export function createApiRouter(store) {
           feedback_submitted: r.feedback_submitted,
           opted_in_at: r.opted_in_at,
           updated_at: r.updated_at,
+          waiting_days: ageDays,
           data_origin: r.data_origin || 'seeded_demo',
           is_simulated: true,
         };
@@ -2038,9 +2327,15 @@ export function createApiRouter(store) {
     });
   });
 
-  // Explicit, audit-logged reveal of confidential contact info (HEALTHCARE ONLY)
-  router.get('/healthcare/referrals/:id/contact', requireRoles('healthcare'), (req, res) => {
+  // Explicit, reason-required & audit-logged reveal of confidential contact info (HEALTHCARE ONLY)
+  const handleRevealContact = (req, res) => {
     const id = Number(req.params.id);
+    const reason = String(req.body?.reason || req.query?.reason || '').trim().slice(0, 240);
+    if (reason.length < 3) {
+      return res.status(400).json({
+        detail: 'A short callback access reason (min 3 characters) is required before revealing contact details.',
+      });
+    }
     const referral = store.supportReferrals.find((r) => r.id === id);
     if (!referral) return res.status(404).json({ detail: 'Referral not found.' });
     if (referral.referral_mode !== 'confidential' || !referral.contact_retained) {
@@ -2059,8 +2354,8 @@ export function createApiRouter(store) {
       targetType: 'support_referral',
       targetId: referral.id,
       actorUser: req.user,
-      summary: `Healthcare user viewed confidential contact for referral #${referral.id}`,
-      details: { referral_mode: 'confidential', contact_method: contact.contact_method },
+      summary: `Viewed confidential callback for ${referral.referral_code} (Reason: ${reason})`,
+      details: { referral_code: referral.referral_code, referral_mode: 'confidential', contact_method: contact.contact_method, reason },
     });
 
     return res.json({
@@ -2073,6 +2368,28 @@ export function createApiRouter(store) {
         is_simulated: true,
       },
     });
+  };
+  router.get('/healthcare/referrals/:id/contact', requireRoles('healthcare'), handleRevealContact);
+  router.post('/healthcare/referrals/:id/contact', requireRoles('healthcare'), handleRevealContact);
+
+  // Healthcare read-only Access Audit Log (DPDP-style accountability trail; zero PII / contact text)
+  router.get('/healthcare/audit-logs', requireRoles('healthcare', 'government_admin'), (_req, res) => {
+    const allowedPrefixes = ['referral.', 'support_resource.', 'support_demo.'];
+    const logs = store.auditLogs
+      .filter((l) => allowedPrefixes.some((p) => String(l.action || '').startsWith(p)))
+      .slice(-200)
+      .reverse()
+      .map((l) => ({
+        id: l.id,
+        action: l.action,
+        target_type: l.target_type,
+        target_id: l.target_id,
+        actor_email: l.actor_email || null,
+        actor_role: l.actor_role || null,
+        summary: l.summary,
+        created_at: l.created_at,
+      }));
+    return res.json({ logs, is_simulated: true });
   });
 
   router.patch('/healthcare/referrals/:id/status', requireRoles('healthcare'), (req, res) => {

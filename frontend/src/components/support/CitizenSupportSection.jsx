@@ -704,7 +704,7 @@ export function CitizenSupportSection({ supportData, onOpenPrivacy }) {
                       )}
                       <div className="rounded-lg bg-sage-50 p-2 font-medium text-forest-800 dark:bg-charcoal-900 dark:text-sage-200">
                         {String(res.title || '').includes('Digital Self-Limit')
-                          ? 'Open directly below under Optional Wellness Tips'
+                          ? 'Self-guided digital resource (available directly in Optional Wellness Tips).'
                           : res.contact_info}
                       </div>
                     </div>
@@ -717,7 +717,7 @@ export function CitizenSupportSection({ supportData, onOpenPrivacy }) {
                       className="btn-primary mt-4 w-full py-2.5 text-xs"
                     >
                       <Sparkles className="h-3.5 w-3.5" />
-                      Open Optional Wellness Tips
+                      Open Self-Help Guide
                     </button>
                   ) : (
                     <button
@@ -754,7 +754,7 @@ export function CitizenSupportSection({ supportData, onOpenPrivacy }) {
                   required
                   value={trackCode}
                   onChange={(e) => setTrackCode(e.target.value)}
-                  placeholder="REF-ANON-XXXXXX"
+                  placeholder="REF-ANON-XXXX"
                   className="w-full rounded-xl border border-sage-200 bg-white px-3 py-2 font-mono text-xs uppercase dark:border-charcoal-600 dark:bg-charcoal-900"
                 />
               </div>

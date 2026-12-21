@@ -64,6 +64,6 @@ export const ROLE_ROUTES = {
 export const ROLE_LABELS = {
   citizen: 'Citizen Portal',
   shopkeeper: 'Shopkeeper Portal',
-  government_admin: 'Government Admin',
+  government_admin: 'Govt / Excise Admin',
   healthcare: 'Healthcare & Support',
 };

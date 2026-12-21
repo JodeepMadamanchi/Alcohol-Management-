@@ -17,8 +17,8 @@ import {
   XCircle,
 } from 'lucide-react';
 import {
+  addDaysToIso,
   formatDisplayDate,
-  getTodayIsoDate,
   useEventRequests,
 } from '../../context/EventRequestsContext';
 
@@ -145,6 +145,14 @@ function RequestStatusBadge({ status, approvedDate }) {
       </span>
     );
   }
+  if (status === 'Revoked') {
+    return (
+      <span className="inline-flex items-center gap-1 rounded-full border border-red-300 bg-red-50 px-2.5 py-0.5 text-[11px] font-bold text-red-900 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-200">
+        <XCircle className="h-3 w-3" />
+        Revoked
+      </span>
+    );
+  }
   if (status === 'Rejected') {
     return (
       <span className="inline-flex items-center gap-1 rounded-full border border-red-200 bg-red-50 px-2.5 py-0.5 text-[11px] font-bold text-red-800 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-200">
@@ -163,10 +171,10 @@ function RequestStatusBadge({ status, approvedDate }) {
 
 export function EventRequestsView({ currentDailyCap = 3.5, onSubmitted }) {
   const navigate = useNavigate();
-  const { eventRequests, submitEventRequest, unifiedToken } = useEventRequests();
+  const { eventRequests, submitEventRequest, unifiedToken, activeDemoDate } = useEventRequests();
 
   const [eventType, setEventType] = useState(EVENT_TYPES[0]);
-  const [eventDate, setEventDate] = useState(getTodayIsoDate());
+  const [eventDate, setEventDate] = useState(activeDemoDate);
   const [adultGuests, setAdultGuests] = useState('');
   const [venueArea, setVenueArea] = useState('');
   const [requestedUnits, setRequestedUnits] = useState('');
@@ -178,10 +186,15 @@ export function EventRequestsView({ currentDailyCap = 3.5, onSubmitted }) {
   const [submitAttempted, setSubmitAttempted] = useState(false);
   const [lastSubmitted, setLastSubmitted] = useState(null);
 
+  const todayIso = activeDemoDate;
   const missingItems = useMemo(() => {
     const missing = [];
     if (!eventType) missing.push('Event Type');
-    if (!eventDate) missing.push('Event Date');
+    if (!eventDate) {
+      missing.push('Event Date');
+    } else if (eventDate < todayIso) {
+      missing.push(`Event Date (cannot be before ${formatDisplayDate(todayIso)})`);
+    }
     const guestsNum = Number(adultGuests);
     if (!adultGuests || !Number.isFinite(guestsNum) || guestsNum < 2) {
       missing.push('Expected Adult Guests (21+)');
@@ -190,6 +203,8 @@ export function EventRequestsView({ currentDailyCap = 3.5, onSubmitted }) {
     const unitsNum = Number(requestedUnits);
     if (!requestedUnits || !Number.isFinite(unitsNum) || unitsNum <= currentDailyCap) {
       missing.push(`Requested Limit (> ${Number(currentDailyCap).toFixed(1)} u)`);
+    } else if (Number.isFinite(guestsNum) && guestsNum >= 2 && unitsNum > guestsNum * 1.0) {
+      missing.push(`Requested Limit (max 1.0 u per 21+ guest: ${guestsNum.toFixed(1)} u)`);
     }
     if (!explanation.trim() || explanation.trim().length < 10) {
       missing.push('Problem / Requirement Explanation');
@@ -207,13 +222,14 @@ export function EventRequestsView({ currentDailyCap = 3.5, onSubmitted }) {
     proofInvitation,
     proofVenue,
     currentDailyCap,
+    todayIso,
   ]);
 
   const canSubmit = missingItems.length === 0;
 
   const handleDemoFill = () => {
     setEventType('Wedding / Reception');
-    setEventDate('2026-12-28');
+    setEventDate(addDaysToIso(activeDemoDate, 7));
     setAdultGuests('30');
     setVenueArea('Koramangala, Bengaluru');
     setRequestedUnits('14.0');
@@ -248,7 +264,7 @@ export function EventRequestsView({ currentDailyCap = 3.5, onSubmitted }) {
 
   const handleClearForm = () => {
     setEventType(EVENT_TYPES[0]);
-    setEventDate(getTodayIsoDate());
+    setEventDate(activeDemoDate);
     setAdultGuests('');
     setVenueArea('');
     setRequestedUnits('');
@@ -264,7 +280,7 @@ export function EventRequestsView({ currentDailyCap = 3.5, onSubmitted }) {
   const approvedCount = eventRequests.filter((r) => r.status === 'Approved').length;
   const pendingCount = eventRequests.filter((r) => r.status === 'Pending Review').length;
   const moreProofCount = eventRequests.filter((r) => r.status === 'More Proof Requested').length;
-  const rejectedCount = eventRequests.filter((r) => r.status === 'Rejected').length;
+  const rejectedCount = eventRequests.filter((r) => r.status === 'Rejected' || r.status === 'Revoked').length;
 
   const handleSubmit = (e) => {
     e.preventDefault();
@@ -286,7 +302,7 @@ export function EventRequestsView({ currentDailyCap = 3.5, onSubmitted }) {
       },
     });
     setEventType(EVENT_TYPES[0]);
-    setEventDate(getTodayIsoDate());
+    setEventDate(activeDemoDate);
     setAdultGuests('');
     setVenueArea('');
     setRequestedUnits('');
@@ -311,7 +327,7 @@ export function EventRequestsView({ currentDailyCap = 3.5, onSubmitted }) {
     navigate('/login', {
       state: {
         initialTab: 'event_approvals',
-        hint: 'Sign in with Shopkeeper demo account to review Event Approvals.',
+        hint: 'Sign in with Govt / Excise Admin demo account to review Event Limit Approvals.',
       },
     });
   };
@@ -337,7 +353,7 @@ export function EventRequestsView({ currentDailyCap = 3.5, onSubmitted }) {
           onClick={handleOpenReviewQueue}
           className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-white px-3 py-1 text-[11px] font-bold text-[#0B3423] transition hover:bg-[#F1F5F2]"
         >
-          View in Review Queue
+          View in Govt / Excise Review
           <ArrowRight className="h-3 w-3" />
         </button>
       </div>
@@ -427,6 +443,7 @@ export function EventRequestsView({ currentDailyCap = 3.5, onSubmitted }) {
             <input
               id="evt-date"
               type="date"
+              min={todayIso}
               required
               value={eventDate}
               onChange={(e) => {
@@ -577,6 +594,9 @@ export function EventRequestsView({ currentDailyCap = 3.5, onSubmitted }) {
               setFormDirty(true);
             }}
           />
+          <p className="text-[11px] text-charcoal-500 dark:text-sage-300/80">
+            Demo keeps proofs in-browser; production uses encrypted, officer-only storage auto-deleted post-audit.
+          </p>
         </div>
 
         {/* Inline Missing-Items Message — only shown after user starts editing/uploading or attempts submit */}
@@ -692,9 +712,11 @@ export function EventRequestsView({ currentDailyCap = 3.5, onSubmitted }) {
                 <div className="flex items-center gap-1.5 rounded-xl border border-emerald-200/80 bg-emerald-50/70 px-3 py-2 text-[11px] font-medium text-emerald-900 dark:border-emerald-900/50 dark:bg-emerald-950/30 dark:text-emerald-200">
                   <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-emerald-700 dark:text-emerald-400" />
                   <span>
-                    {req.approvedDate === getTodayIsoDate()
+                    {req.approvedDate === activeDemoDate
                       ? `1-Day Cap Active Today · Shopkeeper sees only ${req.approvedDailyCap.toFixed(1)} u cap & Ref ${req.refId} (proofs stay hidden).`
-                      : `1-Day Cap Approved for ${formatDisplayDate(req.approvedDate)} · Shopkeeper sees only ${req.approvedDailyCap.toFixed(1)} u cap & Ref ${req.refId} (proofs stay hidden).`}
+                      : req.approvedDate < activeDemoDate
+                        ? `1-Day Cap Expired (${formatDisplayDate(req.approvedDate)}) · Normal daily cap applies.`
+                        : `1-Day Cap Scheduled for ${formatDisplayDate(req.approvedDate)} · Shopkeeper sees only ${req.approvedDailyCap.toFixed(1)} u cap & Ref ${req.refId} once that date arrives.`}
                   </span>
                 </div>
               )}

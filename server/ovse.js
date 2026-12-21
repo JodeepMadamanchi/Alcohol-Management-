@@ -17,9 +17,9 @@ function round1(val) {
 }
 
 function makeInitialOvseState() {
-  const now = Date.now();
-  const minsAgo = (m) => new Date(now - m * 60 * 1000).toISOString();
-  const datePart = (iso) => iso.slice(0, 10).replace(/-/g, '');
+  const istToday = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+  const datePart = istToday.replace(/-/g, '');
+  const atIst = (hh, mm) => new Date(`${istToday}T${hh}:${mm}:00+05:30`).toISOString();
 
   return {
     terminalId: 'TRM-IND-01',
@@ -34,8 +34,8 @@ function makeInitialOvseState() {
     salesHistory: [
       {
         id: 'sale-seed-1',
-        timestamp: minsAgo(18),
-        ref: `TXN-SIM-${datePart(minsAgo(18))}-9041`,
+        timestamp: atIst('13', '15'),
+        ref: `TXN-SIM-${datePart}-9041`,
         token: 'CTK-89F2-BLR',
         method: 'OVSE-App',
         units: 1.0,
@@ -44,8 +44,8 @@ function makeInitialOvseState() {
       },
       {
         id: 'sale-seed-2',
-        timestamp: minsAgo(74),
-        ref: `TXN-SIM-${datePart(minsAgo(74))}-9038`,
+        timestamp: atIst('14', '40'),
+        ref: `TXN-SIM-${datePart}-9038`,
         token: 'CTK-41C7-BLR',
         method: 'OVSE-PrintQR',
         units: 1.5,
@@ -54,8 +54,8 @@ function makeInitialOvseState() {
       },
       {
         id: 'sale-seed-3',
-        timestamp: minsAgo(142),
-        ref: `TXN-SIM-${datePart(minsAgo(142))}-9033`,
+        timestamp: atIst('16', '05'),
+        ref: `TXN-SIM-${datePart}-9033`,
         token: 'Unlinked (Alt ID)',
         method: 'Manual-AltID',
         units: 1.0,
@@ -65,8 +65,8 @@ function makeInitialOvseState() {
       },
       {
         id: 'sale-seed-4',
-        timestamp: minsAgo(230),
-        ref: `TXN-SIM-${datePart(minsAgo(230))}-9027`,
+        timestamp: atIst('17', '30'),
+        ref: `TXN-SIM-${datePart}-9027`,
         token: 'CTK-7D18-BLR',
         method: 'OVSE-App',
         units: 2.0,
@@ -75,8 +75,8 @@ function makeInitialOvseState() {
       },
       {
         id: 'sale-seed-5',
-        timestamp: minsAgo(310),
-        ref: `TXN-SIM-${datePart(minsAgo(310))}-9022`,
+        timestamp: atIst('18', '50'),
+        ref: `TXN-SIM-${datePart}-9022`,
         token: 'CTK-52A4-BLR',
         method: 'OVSE-PrintQR',
         units: 1.0,
@@ -87,7 +87,7 @@ function makeInitialOvseState() {
     verificationLogs: [
       {
         id: 'vlog-seed-1',
-        timestamp: minsAgo(18),
+        timestamp: atIst('13', '15'),
         terminalId: 'TRM-IND-01',
         method: 'OVSE-App',
         outcome: 'Pass',
@@ -95,7 +95,7 @@ function makeInitialOvseState() {
       },
       {
         id: 'vlog-seed-2',
-        timestamp: minsAgo(46),
+        timestamp: atIst('14', '10'),
         terminalId: 'TRM-IND-01',
         method: 'OVSE-App',
         outcome: 'Minor Blocked',
@@ -103,7 +103,7 @@ function makeInitialOvseState() {
       },
       {
         id: 'vlog-seed-3',
-        timestamp: minsAgo(74),
+        timestamp: atIst('14', '40'),
         terminalId: 'TRM-IND-01',
         method: 'OVSE-PrintQR',
         outcome: 'Pass',
@@ -111,7 +111,7 @@ function makeInitialOvseState() {
       },
       {
         id: 'vlog-seed-4',
-        timestamp: minsAgo(118),
+        timestamp: atIst('16', '55'),
         terminalId: 'TRM-IND-01',
         method: 'OVSE-App',
         outcome: 'Liveness Fail',
@@ -328,8 +328,24 @@ export function registerOvseRoutes(router, store, requireRoles) {
       }
     }
 
-    const nowIso = new Date().toISOString();
-    const datePart = nowIso.slice(0, 10).replace(/-/g, '');
+    const rawActiveDate = String(req.body?.active_demo_date || '').trim();
+    const saleIstDate = /^\d{4}-\d{2}-\d{2}$/.test(rawActiveDate)
+      ? rawActiveDate
+      : new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+    const tParts = new Intl.DateTimeFormat('en-GB', {
+      timeZone: 'Asia/Kolkata',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    }).formatToParts(new Date());
+    const istHour = Number(tParts.find((p) => p.type === 'hour')?.value ?? 14);
+    const istMin = Number(tParts.find((p) => p.type === 'minute')?.value ?? 0);
+    const totalMins = istHour * 60 + istMin;
+    const isSimulatedCounterTime = totalMins < 600 || totalMins > 1350;
+    const nowIso = new Date(
+      `${saleIstDate}T${String(istHour).padStart(2, '0')}:${String(istMin).padStart(2, '0')}:00+05:30`
+    ).toISOString();
+    const datePart = saleIstDate.replace(/-/g, '');
     const suffix = crypto.randomInt(1000, 9999);
     const sale = {
       id: `sale-${crypto.randomBytes(4).toString('hex')}`,
@@ -345,6 +361,7 @@ export function registerOvseRoutes(router, store, requireRoles) {
           : hasEventBoost
             ? `Completed (${eventRefId || 'Event Cap'})`
             : 'Completed',
+      ...(isSimulatedCounterTime ? { counter_time_note: 'Simulated Counter Time' } : {}),
       ...(isAltId && altIdType ? { altIdType } : {}),
       proxyAlert: !isAltId && proxyAlert,
     };
@@ -357,10 +374,10 @@ export function registerOvseRoutes(router, store, requireRoles) {
       method,
       outcome: isAltId ? 'Alt-ID Fallback' : 'Pass',
       note: isAltId
-        ? `Sale ${sale.ref} (${units.toFixed(1)} u) logged via visual ${altIdType || 'physical ID'} check — unlinked quota.`
+        ? `Sale ${sale.ref} (${units.toFixed(1)} u) logged via visual ${altIdType || 'physical ID'} check — unlinked quota.${isSimulatedCounterTime ? ' (Simulated Counter Time)' : ''}`
         : `Sale ${sale.ref} (${units.toFixed(1)} u) authorized via ${method}${
             hasEventBoost ? ` · 1-Day Event Cap ${activeEventCap.toFixed(1)} u (${eventRefId || 'EVT-SIM'})` : ''
-          }${proxyAlert ? ' · Proxy alert flagged for review' : ''}; 0 bytes stored.`,
+          }${proxyAlert ? ' · Proxy alert flagged for review' : ''}${isSimulatedCounterTime ? ' · Simulated Counter Time' : ''}; 0 bytes stored.`,
     };
     ovse.verificationLogs.unshift(logEntry);
 

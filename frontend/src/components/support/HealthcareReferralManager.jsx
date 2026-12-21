@@ -62,9 +62,29 @@ export function HealthcareReferralManager({ userRole, onDemoReset }) {
   const [detail, setDetail] = useState(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [revealedContact, setRevealedContact] = useState(null);
+  const [revealOpen, setRevealOpen] = useState(false);
+  const [revealReason, setRevealReason] = useState('');
   const [replyText, setReplyText] = useState('');
   const [transitionNote, setTransitionNote] = useState('');
   const [busy, setBusy] = useState(false);
+
+  const formatIst = (iso) => {
+    if (!iso) return '—';
+    try {
+      return (
+        new Date(iso).toLocaleString('en-IN', {
+          timeZone: 'Asia/Kolkata',
+          day: '2-digit',
+          month: 'short',
+          hour: '2-digit',
+          minute: '2-digit',
+          hour12: true,
+        }) + ' IST'
+      );
+    } catch {
+      return iso;
+    }
+  };
 
   // Aggregate summary state (healthcare & government_admin)
   const [summary, setSummary] = useState(null);
@@ -138,6 +158,8 @@ export function HealthcareReferralManager({ userRole, onDemoReset }) {
   const openDetail = async (id) => {
     setSelectedId(id);
     setRevealedContact(null);
+    setRevealOpen(false);
+    setRevealReason('');
     setTransitionNote('');
     setReplyText('');
     setSuccess('');
@@ -154,14 +176,24 @@ export function HealthcareReferralManager({ userRole, onDemoReset }) {
     }
   };
 
-  const handleRevealContact = async () => {
+  const handleRevealContact = async (e) => {
+    if (e) e.preventDefault();
     if (!detail) return;
+    if (revealReason.trim().length < 3) {
+      setError('Please enter a short callback access reason (at least 3 characters).');
+      return;
+    }
     setBusy(true);
     setError('');
     try {
-      const res = await apiRequest(`/api/healthcare/referrals/${detail.id}/contact`);
+      const res = await apiRequest(`/api/healthcare/referrals/${detail.id}/contact`, {
+        method: 'POST',
+        body: JSON.stringify({ reason: revealReason.trim() }),
+      });
       setRevealedContact(res.contact);
-      setSuccess('Confidential contact revealed (access event logged without saving contact text).');
+      setRevealOpen(false);
+      setRevealReason('');
+      setSuccess('Confidential contact revealed and logged in Access Audit Log (without saving contact text).');
     } catch (err) {
       setError(err.message);
     } finally {
@@ -283,10 +315,10 @@ export function HealthcareReferralManager({ userRole, onDemoReset }) {
         <div className="flex items-start gap-2.5 rounded-2xl border border-forest-600/30 bg-sage-50 px-4 py-3 text-xs text-forest-900 dark:border-forest-500/40 dark:bg-forest-900/30 dark:text-sage-100">
           <EyeOff className="mt-0.5 h-4 w-4 shrink-0" />
           <span>
-            <strong>Government Admin View (Aggregate Only):</strong> You are viewing the dedicated
-            suppressed summary endpoint (<code>/api/admin/referrals/summary</code>). Individual
-            referral IDs, tracking codes, timelines, messages, confidential contacts, and feedback
-            comments are strictly restricted to authorised healthcare personnel.
+            <strong>Government Admin View (Aggregate Only):</strong> Aggregated summary view (demo
+            simulation — breakdowns under 5 requests are suppressed). Individual referral IDs,
+            tracking codes, timelines, messages, confidential contacts, and feedback comments are
+            strictly restricted to authorised healthcare personnel.
           </span>
         </div>
       )}
@@ -303,14 +335,18 @@ export function HealthcareReferralManager({ userRole, onDemoReset }) {
             <div className="space-y-4">
               <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-5">
                 <StatCard
-                  label="Requested"
-                  value={queueData.counts?.requested ?? 0}
-                  helper={`${queueData.counts?.acknowledged ?? 0} acknowledged`}
+                  label="Requested / New & Ack"
+                  value={(queueData.counts?.requested ?? 0) + (queueData.counts?.acknowledged ?? 0)}
+                  helper={`${queueData.counts?.requested ?? 0} new · ${queueData.counts?.acknowledged ?? 0} acknowledged`}
                 />
                 <StatCard label="In Progress" value={queueData.counts?.in_progress ?? 0} helper="Active coordination" />
                 <StatCard label="Needs More Help" value={queueData.counts?.needs_more_help ?? 0} helper="Follow-up requested" />
                 <StatCard label="Support Offered" value={queueData.counts?.support_offered ?? 0} helper="Awaiting confirmation" />
-                <StatCard label="Closed / Confirmed" value={(queueData.counts?.closed ?? 0) + (queueData.counts?.confirmed_received ?? 0)} helper={`${queueData.counts?.withdrawn ?? 0} withdrawn`} />
+                <StatCard
+                  label="Closed / Confirmed"
+                  value={(queueData.counts?.closed ?? 0) + (queueData.counts?.confirmed_received ?? 0)}
+                  helper={`${queueData.counts?.closed ?? 0} closed · ${queueData.counts?.confirmed_received ?? 0} confirmed received · ${queueData.counts?.withdrawn ?? 0} withdrawn`}
+                />
               </div>
 
               {/* Filters */}
@@ -405,6 +441,12 @@ export function HealthcareReferralManager({ userRole, onDemoReset }) {
                           <span className="text-charcoal-600 dark:text-sage-300">
                             {item.district || 'Prefer not to say'}
                           </span>
+                          {['requested', 'acknowledged', 'in_progress', 'support_offered', 'needs_more_help'].includes(item.status) &&
+                            typeof item.waiting_days === 'number' && (
+                              <span className="rounded-full bg-sage-100 px-2 py-0.5 font-semibold text-forest-800 dark:bg-forest-900/50 dark:text-sage-200">
+                                Waiting {item.waiting_days}d
+                              </span>
+                            )}
                           {item.follow_up_count > 0 && (
                             <span className="rounded-full bg-amber-100 px-2 py-0.5 font-semibold text-amber-900 dark:bg-amber-950/50 dark:text-amber-200">
                               {item.follow_up_count} follow-up{item.follow_up_count > 1 ? 's' : ''}
@@ -482,11 +524,11 @@ export function HealthcareReferralManager({ userRole, onDemoReset }) {
                               <Lock className="h-3.5 w-3.5 text-forest-700 dark:text-marigold-300" />
                               Confidential Contact Vault (Healthcare Only)
                             </span>
-                            {detail.contact_retained && !revealedContact && (
+                            {detail.contact_retained && !revealedContact && !revealOpen && (
                               <button
                                 type="button"
                                 disabled={busy}
-                                onClick={handleRevealContact}
+                                onClick={() => setRevealOpen(true)}
                                 className="btn-secondary inline-flex items-center gap-1 px-3 py-1 text-[11px]"
                               >
                                 <Eye className="h-3 w-3" /> Reveal Contact (Audited)
@@ -504,11 +546,46 @@ export function HealthcareReferralManager({ userRole, onDemoReset }) {
                               <div><strong>Value:</strong> {revealedContact.contact_value}</div>
                               <div><strong>Best Time:</strong> {revealedContact.best_time_to_reach || 'Anytime'}</div>
                             </div>
+                          ) : revealOpen ? (
+                            <form onSubmit={handleRevealContact} className="space-y-2 rounded-lg border border-amber-300 bg-amber-50/70 p-3 dark:border-amber-700/50 dark:bg-amber-950/20">
+                              <div className="font-semibold text-amber-950 dark:text-amber-200">
+                                Reason required before viewing callback details (logged in Access Audit Log):
+                              </div>
+                              <input
+                                type="text"
+                                required
+                                minLength={3}
+                                maxLength={240}
+                                value={revealReason}
+                                onChange={(e) => setRevealReason(e.target.value)}
+                                placeholder="e.g., Scheduled evening callback per requester preference"
+                                className="w-full rounded-lg border border-sage-200 bg-white px-2.5 py-1.5 text-xs dark:border-charcoal-600 dark:bg-charcoal-900"
+                              />
+                              <div className="flex flex-wrap gap-2">
+                                <button
+                                  type="submit"
+                                  disabled={busy || revealReason.trim().length < 3}
+                                  className="btn-primary px-3 py-1 text-[11px] disabled:opacity-50"
+                                >
+                                  Confirm &amp; Reveal (Logged)
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setRevealOpen(false);
+                                    setRevealReason('');
+                                  }}
+                                  className="btn-secondary px-3 py-1 text-[11px]"
+                                >
+                                  Cancel
+                                </button>
+                              </div>
+                            </form>
                           ) : (
                             <p className="text-charcoal-600 dark:text-sage-300">
                               Hidden by default ({detail.contact_method}: {detail.masked_contact_summary}).
-                              Click Reveal to view; the access event is recorded in the audit log
-                              without saving the contact value.
+                              Requires a short reason and confirmation before viewing; the access
+                              event is recorded in the Access Audit Log without saving contact text.
                             </p>
                           )}
                         </div>
@@ -582,7 +659,7 @@ export function HealthcareReferralManager({ userRole, onDemoReset }) {
                                   {ev.event_type.replace(/_/g, ' ')}
                                 </span>
                                 <span className="tabular-nums">
-                                  {new Date(ev.created_at).toLocaleString()}
+                                  {formatIst(ev.created_at)}
                                 </span>
                               </div>
                               <p className="mt-1">{ev.message}</p>
@@ -652,7 +729,7 @@ export function HealthcareReferralManager({ userRole, onDemoReset }) {
                   helper={
                     summary.totals.totals_suppressed || summary.totals.closed_referrals === null
                       ? `Suppressed (< ${summary.min_referral_threshold} requests)`
-                      : `${summary.totals.closed_referrals} closed`
+                      : `${summary.totals.closed_referrals} closed · ${summary.totals.confirmed_received ?? 0} confirmed received${summary.totals.withdrawn_referrals > 0 ? ` · ${summary.totals.withdrawn_referrals} withdrawn` : ''}`
                   }
                 />
                 <StatCard

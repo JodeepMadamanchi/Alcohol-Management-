@@ -67,13 +67,13 @@ export const HEALTHCARE_ALLOWED_TRANSITIONS = {
 // Demo tracking credentials (fictional, used ONLY for deterministic demo seeding)
 export const DEMO_TRACKING_CREDENTIALS = [
   {
-    referral_code: 'REF-ANON-DEMO01',
+    referral_code: 'REF-ANON-DM01',
     access_passcode: 'DEMO-ANON-7K2M-9Q4P',
     referral_mode: 'anonymous',
     description: 'Fictional seeded anonymous request (awaiting citizen confirmation & optional feedback).',
   },
   {
-    referral_code: 'REF-CONF-DEMO02',
+    referral_code: 'REF-CONF-DM02',
     access_passcode: 'DEMO-CONF-4R8T-2W6N',
     referral_mode: 'confidential',
     description: 'Fictional seeded confidential request (in progress; test follow-up & contact deletion).',
@@ -94,7 +94,7 @@ function randomChars(count) {
 
 export function generateReferralCode(mode) {
   const prefix = mode === 'confidential' ? 'REF-CONF' : 'REF-ANON';
-  return `${prefix}-${randomChars(6)}`;
+  return `${prefix}-${randomChars(4)}`;
 }
 
 export function generateAccessPasscode() {
@@ -295,10 +295,13 @@ export function serializeResourceForRole(store, resource, role, minThreshold = 5
     const relatedReferrals = store.supportReferrals.filter((r) => r.resource_id === resource.id);
     const activeCount = relatedReferrals.filter((r) => ACTIVE_REFERRAL_STATUSES.has(r.status)).length;
     const totalCount = relatedReferrals.length;
+    const closedOrOtherCount = totalCount - activeCount;
     const feedbacks = store.referralFeedback.filter((f) => f.resource_id === resource.id);
     const feedbackCount = feedbacks.length;
 
     const referralMetricsVisible = totalCount >= minThreshold;
+    const activeBreakdownVisible =
+      referralMetricsVisible && activeCount >= minThreshold && closedOrOtherCount >= minThreshold;
     const feedbackMetricsVisible = feedbackCount >= minThreshold;
 
     base.updated_at = resource.updated_at;
@@ -306,7 +309,8 @@ export function serializeResourceForRole(store, resource, role, minThreshold = 5
       threshold: minThreshold,
       referral_metrics_suppressed: !referralMetricsVisible,
       total_referrals: referralMetricsVisible ? totalCount : null,
-      active_referral_count: referralMetricsVisible ? activeCount : null,
+      active_referral_count: activeBreakdownVisible ? activeCount : null,
+      active_referral_count_suppressed: !activeBreakdownVisible,
       feedback_metrics_suppressed: !feedbackMetricsVisible,
       feedback_count: feedbackMetricsVisible ? feedbackCount : null,
       avg_rating: feedbackMetricsVisible
@@ -467,8 +471,9 @@ export function buildSuppressedReferralSummary(store, minThreshold = 5) {
     totalsSuppressed || byMode.anonymous < minThreshold || byMode.confidential < minThreshold;
   const activeCount = store.supportReferrals.filter((r) => ACTIVE_REFERRAL_STATUSES.has(r.status)).length;
   const closedCount = store.supportReferrals.filter((r) => r.status === 'closed').length;
+  const withdrawnCount = store.supportReferrals.filter((r) => r.status === 'withdrawn').length;
   const confirmedReceivedCount = store.supportReferrals.filter(
-    (r) => r.status === 'confirmed_received' || (r.status === 'closed' && r.citizen_confirmation_status === 'received')
+    (r) => r.status === 'confirmed_received'
   ).length;
 
   return {
@@ -479,6 +484,7 @@ export function buildSuppressedReferralSummary(store, minThreshold = 5) {
       total_referrals: totalsSuppressed ? null : total,
       active_referrals: totalsSuppressed ? null : activeCount,
       closed_referrals: totalsSuppressed ? null : closedCount,
+      withdrawn_referrals: totalsSuppressed ? null : withdrawnCount,
       confirmed_received: totalsSuppressed ? null : confirmedReceivedCount,
       by_mode: modeSuppressed ? null : byMode,
       by_mode_suppressed: modeSuppressed,

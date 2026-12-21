@@ -60,19 +60,19 @@ export function PortalShell({
       <div className="flex min-h-[calc(100vh-30px)]">
         {/* Sidebar */}
         <aside
-          className={`hidden w-64 shrink-0 flex-col border-r p-5 dark:border-charcoal-800 dark:bg-charcoal-900 lg:flex ${
+          className={`hidden w-64 shrink-0 flex-col border-r p-4 dark:border-charcoal-800 dark:bg-charcoal-900 lg:sticky lg:top-0 lg:flex lg:h-[calc(100vh-30px)] lg:overflow-hidden ${
             shopkeeperTheme ? 'border-[#E5E3DA] bg-white' : 'border-sage-200/80 bg-cream-50'
           }`}
         >
-          <Link to="/" className="mb-8 focus:outline-none">
+          <Link to="/" className="mb-5 shrink-0 focus:outline-none">
             <BrandMark />
           </Link>
 
-          <div className="mb-3 px-2 text-[10px] font-bold uppercase tracking-[0.16em] text-charcoal-600/70 dark:text-sage-300/60">
+          <div className="mb-2 shrink-0 px-2 text-[10px] font-bold uppercase tracking-[0.16em] text-charcoal-600/70 dark:text-sage-300/60">
             {resolvedSidebarLabel}
           </div>
 
-          <nav className="flex-1 space-y-1">
+          <nav className="flex-1 space-y-0.5 overflow-y-auto pr-1">
             {navItems.map((item) => {
               const Icon = item.icon;
               const isActive = activeTab === item.id;
@@ -81,7 +81,7 @@ export function PortalShell({
                   key={item.id}
                   type="button"
                   onClick={() => onTabChange && onTabChange(item.id)}
-                  className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-sm font-semibold transition ${
+                  className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-[13px] font-semibold transition ${
                     isActive
                       ? shopkeeperTheme
                         ? 'bg-[#0B3423] text-white dark:bg-marigold-400 dark:text-charcoal-950'
@@ -92,28 +92,28 @@ export function PortalShell({
                   }`}
                 >
                   {Icon && <Icon className="h-4 w-4 shrink-0" />}
-                  {item.label}
+                  <span className="truncate">{item.label}</span>
                 </button>
               );
             })}
           </nav>
 
           <div
-            className={`mt-6 border-t pt-4 dark:border-charcoal-800 ${
+            className={`mt-4 shrink-0 border-t pt-3 dark:border-charcoal-800 ${
               shopkeeperTheme ? 'border-[#E5E3DA]' : 'border-sage-200/80'
             }`}
           >
-            <div className="truncate text-xs font-bold text-[#0B3423] dark:text-cream-50">
+            <div className="break-words text-xs font-bold leading-snug text-[#0B3423] dark:text-cream-50">
               {resolvedOperatorName}
             </div>
-            <div className="truncate text-[11px] text-charcoal-600 dark:text-sage-300">
+            <div className="mt-0.5 truncate text-[11px] text-charcoal-600 dark:text-sage-300">
               {resolvedOperatorEmail}
             </div>
             {footerExtra}
             <button
               type="button"
               onClick={handleLogout}
-              className={`mt-3 inline-flex w-full items-center justify-center gap-2 rounded-xl border px-3 py-2 text-xs font-semibold text-charcoal-600 transition dark:border-charcoal-700 dark:text-sage-200 dark:hover:bg-charcoal-800 ${
+              className={`mt-2.5 inline-flex w-full items-center justify-center gap-2 rounded-xl border px-3 py-2 text-xs font-semibold text-charcoal-600 transition dark:border-charcoal-700 dark:text-sage-200 dark:hover:bg-charcoal-800 ${
                 shopkeeperTheme
                   ? 'border-[#E5E3DA] hover:bg-[#F3F2EC]'
                   : 'border-sage-200 hover:bg-sage-100'

@@ -1,9 +1,8 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Link, useLocation } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import {
   ArrowLeftRight,
   CheckCircle2,
-  ClipboardCheck,
   ClipboardList,
   LayoutDashboard,
   ReceiptText,
@@ -21,14 +20,12 @@ import {
   ShopkeeperSalesHistoryView,
   ShopkeeperVerificationLogsView,
 } from '../components/shopkeeper/ShopkeeperSubViews';
-
-import { EventApprovalsView } from '../components/shopkeeper/EventApprovalsView';
 import { useEventRequests } from '../context/EventRequestsContext';
+import { DemoDateControl } from '../components/ui/DemoDateControl';
 
 const NAV_ITEMS = [
   { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
   { id: 'verify', label: 'Verify Customer', icon: ScanFace },
-  { id: 'event_approvals', label: 'Event Approvals (Review Demo)', icon: ClipboardCheck },
   { id: 'sales', label: 'Sales & History', icon: ReceiptText },
   { id: 'logs', label: 'Verification Logs', icon: ClipboardList },
   { id: 'privacy', label: 'Privacy & OVSE Status', icon: ShieldCheck },
@@ -38,11 +35,14 @@ const BANNER_TEXT =
   'Simulated hackathon demo data only · Mock Aadhaar App Offline QR (OVSE) & Secure QR verification · Zero biometric or ID data stored';
 
 export default function ShopkeeperPortal() {
-  const location = useLocation();
-  const { latestApprovedBoost, terminalDateMode, setTerminalDateMode } = useEventRequests();
-  const [tab, setTab] = useState(
-    location.state?.initialTab === 'event_approvals' ? 'event_approvals' : 'verify'
-  );
+  const {
+    activeDemoDate,
+    latestApprovedBoost,
+    terminalDateMode,
+    setTerminalDateMode,
+    syncDailyUsed,
+  } = useEventRequests();
+  const [tab, setTab] = useState('verify');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [authorizing, setAuthorizing] = useState(false);
@@ -66,12 +66,15 @@ export default function ShopkeeperPortal() {
     try {
       const data = await apiRequest('/api/shopkeeper/ovse/state');
       setOvseState(data);
+      if (data?.quota?.daily_used !== undefined) {
+        syncDailyUsed(data.quota.daily_used);
+      }
     } catch (err) {
       setError(err.message || 'Could not load Shopkeeper OVSE terminal state.');
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [syncDailyUsed]);
 
   useEffect(() => {
     loadState();
@@ -110,6 +113,7 @@ export default function ShopkeeperPortal() {
             units,
             proxy_alert: proxyAlert,
             alt_id_type: altIdType,
+            active_demo_date: activeDemoDate,
             ...(eventDailyCap ? { event_daily_cap: eventDailyCap, event_ref_id: eventRefId } : {}),
           }),
         });
@@ -121,21 +125,25 @@ export default function ShopkeeperPortal() {
           verification_logs: res.verification_logs,
           zero_storage_counters: res.zero_storage_counters,
         }));
+        if (res?.quota?.daily_used !== undefined) {
+          syncDailyUsed(res.quota.daily_used);
+        }
         const saleRef = res.sale?.ref || 'TXN-SIM';
+        const simTimeNote = res.sale?.counter_time_note ? ` · ${res.sale.counter_time_note}` : '';
         if (method === 'Manual-AltID') {
           showToast(
-            `Sale ${saleRef} (${Number(units).toFixed(1)} u) logged under Alt ID (Unlinked) · 0 bytes stored.`
+            `Sale ${saleRef} (${Number(units).toFixed(1)} u) logged under Alt ID (Unlinked) · 0 bytes stored${simTimeNote}.`
           );
         } else if (eventDailyCap) {
           const remaining = Math.max(0, Number(eventDailyCap) - Number(res.quota?.daily_used ?? 0));
           showToast(
-            `Sale ${saleRef} (${Number(units).toFixed(1)} u) approved under ${eventRefId} · Event cap remaining: ${remaining.toFixed(1)} u of ${Number(eventDailyCap).toFixed(1)} u.`
+            `Sale ${saleRef} (${Number(units).toFixed(1)} u) approved under ${eventRefId} · Event cap remaining: ${remaining.toFixed(1)} u of ${Number(eventDailyCap).toFixed(1)} u${simTimeNote}.`
           );
         } else {
           showToast(
             `Sale ${saleRef} (${Number(units).toFixed(1)} u) approved via ${method} · Shared quota now ${Number(
               res.quota?.daily_remaining ?? 0
-            ).toFixed(1)} u remaining.`
+            ).toFixed(1)} u remaining${simTimeNote}.`
           );
         }
         return true;
@@ -146,7 +154,7 @@ export default function ShopkeeperPortal() {
         setAuthorizing(false);
       }
     },
-    [showToast]
+    [showToast, syncDailyUsed, activeDemoDate]
   );
 
   const handleResetQuota = useCallback(async () => {
@@ -163,11 +171,14 @@ export default function ShopkeeperPortal() {
             }
           : prev
       );
+      if (res?.quota?.daily_used !== undefined) {
+        syncDailyUsed(res.quota.daily_used);
+      }
       showToast('Demo quota for CTK-89F2-BLR reset to 2.5 u daily remaining.');
     } catch (err) {
       setError(err.message || 'Could not reset demo quota.');
     }
-  }, [showToast]);
+  }, [showToast, syncDailyUsed]);
 
   const citizenSwitcher = (
     <Link
@@ -210,20 +221,19 @@ export default function ShopkeeperPortal() {
             )}
 
             {tab === 'verify' && (
-              <VerifyCustomerView
-                terminalId={ovseState?.terminal_id || 'TRM-IND-01'}
-                quota={ovseState?.quota}
-                eventBoost={latestApprovedBoost}
-                terminalDateMode={terminalDateMode}
-                onTerminalDateModeChange={setTerminalDateMode}
-                onLogVerification={handleLogVerification}
-                onAuthorizeSale={handleAuthorizeSale}
-                authorizing={authorizing}
-              />
-            )}
-
-            {tab === 'event_approvals' && (
-              <EventApprovalsView onDecisionToast={(msg) => showToast(msg)} />
+              <div className="space-y-4">
+                <DemoDateControl compact />
+                <VerifyCustomerView
+                  terminalId={ovseState?.terminal_id || 'TRM-IND-01'}
+                  quota={ovseState?.quota}
+                  eventBoost={latestApprovedBoost}
+                  terminalDateMode={terminalDateMode}
+                  onTerminalDateModeChange={setTerminalDateMode}
+                  onLogVerification={handleLogVerification}
+                  onAuthorizeSale={handleAuthorizeSale}
+                  authorizing={authorizing}
+                />
+              </div>
             )}
 
             {tab === 'sales' && (

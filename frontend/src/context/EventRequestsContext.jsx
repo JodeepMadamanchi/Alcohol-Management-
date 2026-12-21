@@ -1,42 +1,129 @@
 import React, { createContext, useCallback, useContext, useMemo, useState } from 'react';
 
 export const UNIFIED_CITIZEN_TOKEN = 'CTK-89F2-BLR';
-export const DEMO_TODAY_ISO = '2026-12-21';
+
+/** Returns current real-world calendar date in IST as 'YYYY-MM-DD'. */
+export function getCurrentIstIsoDate() {
+  return new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+}
+
+/** Pure calendar math on 'YYYY-MM-DD' strings (timezone-safe). */
+export function addDaysToIso(isoDate, days) {
+  const parts = String(isoDate || getCurrentIstIsoDate()).split('-').map(Number);
+  if (parts.length !== 3 || parts.some((n) => !Number.isFinite(n))) return getCurrentIstIsoDate();
+  const dt = new Date(Date.UTC(parts[0], parts[1] - 1, parts[2] + Number(days || 0)));
+  const y = dt.getUTCFullYear();
+  const m = String(dt.getUTCMonth() + 1).padStart(2, '0');
+  const d = String(dt.getUTCDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+export function diffDaysIso(targetIso, baseIso) {
+  const p1 = String(targetIso || '').split('-').map(Number);
+  const p2 = String(baseIso || '').split('-').map(Number);
+  if (p1.length !== 3 || p2.length !== 3) return 0;
+  const t1 = Date.UTC(p1[0], p1[1] - 1, p1[2]);
+  const t2 = Date.UTC(p2[0], p2[1] - 1, p2[2]);
+  return Math.round((t1 - t2) / 86400000);
+}
+
+/** Returns ISO timestamp combining given 'YYYY-MM-DD' with fixed IST HH:MM clock time. */
+export function buildIstTimestamp(isoDate, istHour, istMinute = 0) {
+  const hh = String(istHour).padStart(2, '0');
+  const mm = String(istMinute).padStart(2, '0');
+  return new Date(`${isoDate}T${hh}:${mm}:00+05:30`).toISOString();
+}
+
+/** Checks if current real-world IST clock falls inside Karnataka CL-2 10:00 AM – 10:30 PM hours. */
+export function getCurrentIstCounterStamp(activeDemoDate) {
+  const now = new Date();
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Kolkata',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).formatToParts(now);
+  const hour = Number(parts.find((p) => p.type === 'hour')?.value ?? 14);
+  const minute = Number(parts.find((p) => p.type === 'minute')?.value ?? 0);
+  const totalMins = hour * 60 + minute;
+  const isLegalHours = totalMins >= 600 && totalMins <= 1350; // 10:00 AM – 10:30 PM IST
+  const iso = new Date(
+    `${activeDemoDate || getCurrentIstIsoDate()}T${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}:00+05:30`
+  ).toISOString();
+  return {
+    iso,
+    isSimulatedCounterTime: !isLegalHours,
+    counterTimeLabel: isLegalHours ? null : 'Simulated Counter Time',
+  };
+}
 
 export function getTodayIsoDate() {
-  return DEMO_TODAY_ISO;
+  return getCurrentIstIsoDate();
 }
 
 export function getNextIsoDate(isoDate) {
-  if (!isoDate) return '';
-  const parts = String(isoDate).split('-').map(Number);
-  if (parts.length !== 3 || parts.some((n) => !Number.isFinite(n))) return isoDate;
-  const dt = new Date(parts[0], parts[1] - 1, parts[2] + 1);
-  const y = dt.getFullYear();
-  const m = String(dt.getMonth() + 1).padStart(2, '0');
-  const d = String(dt.getDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
+  return addDaysToIso(isoDate, 1);
 }
 
 export function formatDisplayDate(isoDate) {
   if (!isoDate) return '';
   const parts = String(isoDate).split('-').map(Number);
   if (parts.length !== 3 || parts.some((n) => !Number.isFinite(n))) return isoDate;
-  const dt = new Date(parts[0], parts[1] - 1, parts[2]);
+  const dt = new Date(Date.UTC(parts[0], parts[1] - 1, parts[2]));
   return dt.toLocaleDateString('en-IN', {
+    timeZone: 'UTC',
     day: '2-digit',
     month: 'short',
     year: 'numeric',
   });
 }
 
-function makeInitialEventRequests() {
+export function formatShortDayMonth(isoDate) {
+  if (!isoDate) return '';
+  const parts = String(isoDate).split('-').map(Number);
+  if (parts.length !== 3 || parts.some((n) => !Number.isFinite(n))) return isoDate;
+  const dt = new Date(Date.UTC(parts[0], parts[1] - 1, parts[2]));
+  return dt.toLocaleDateString('en-IN', {
+    timeZone: 'UTC',
+    day: 'numeric',
+    month: 'short',
+  });
+}
+
+export function getApprovedVaultStatus(approvedDate, activeDemoDateOrMode) {
+  if (!approvedDate) return 'expired';
+  // Support legacy 'event_day' / 'next_day' callers while preferring explicit YYYY-MM-DD activeDemoDate
+  if (activeDemoDateOrMode === 'next_day') return 'expired';
+  if (activeDemoDateOrMode === 'event_day') {
+    const today = getCurrentIstIsoDate();
+    if (approvedDate < today) return 'expired';
+    if (approvedDate === today) return 'active';
+    return 'upcoming';
+  }
+  const refDate = activeDemoDateOrMode || getCurrentIstIsoDate();
+  if (approvedDate < refDate) return 'expired';
+  if (approvedDate === refDate) return 'active';
+  return 'upcoming';
+}
+
+export function getEventBannerStatusText(approvedDate, activeDemoDate) {
+  if (!approvedDate) return 'expired';
+  if (approvedDate === activeDemoDate) return 'is now live';
+  if (approvedDate > activeDemoDate) return `scheduled for ${formatDisplayDate(approvedDate)}`;
+  return `expired (${formatDisplayDate(approvedDate)} is before active demo date)`;
+}
+
+function makeInitialEventRequests(baseDemoDate) {
+  const day0 = baseDemoDate;
+  const dayMinus1 = addDaysToIso(baseDemoDate, -1);
+  const dayPlus5 = addDaysToIso(baseDemoDate, 5);
   return [
     {
       refId: 'EVT-SIM-204',
       token: UNIFIED_CITIZEN_TOKEN,
       eventType: 'Family Function',
-      eventDate: '2026-12-26',
+      dayOffset: 5,
+      eventDate: dayPlus5,
       adultGuests: 28,
       venueArea: 'Indiranagar, Bengaluru',
       requestedUnits: 12.0,
@@ -70,14 +157,15 @@ function makeInitialEventRequests() {
       approvedDate: null,
       checklistVerified: false,
       reviewerNote: '',
-      submittedAt: new Date(Date.now() - 25 * 60 * 1000).toISOString(),
+      submittedAt: buildIstTimestamp(day0, 12, 15),
       reviewedAt: null,
     },
     {
       refId: 'EVT-SIM-201',
       token: UNIFIED_CITIZEN_TOKEN,
       eventType: 'Housewarming',
-      eventDate: '2026-12-21',
+      dayOffset: 0,
+      eventDate: day0,
       adultGuests: 22,
       venueArea: 'Indiranagar, Bengaluru',
       requestedUnits: 10.0,
@@ -102,25 +190,23 @@ function makeInitialEventRequests() {
       },
       status: 'Approved',
       approvedDailyCap: 10.0,
-      approvedDate: '2026-12-21',
+      approvedDate: day0,
       checklistVerified: true,
-      reviewerNote:
-        'Verified invitation date, residence proof, and guest count (21+). Approved 10.0 u valid for 21 Dec 2026 only.',
-      submittedAt: new Date(Date.now() - 6 * 3600 * 1000).toISOString(),
-      reviewedAt: new Date(Date.now() - 4 * 3600 * 1000).toISOString(),
+      reviewerNote: `Verified invitation date, residence proof, and guest count (21+). Approved 10.0 u valid for ${formatDisplayDate(day0)} only.`,
+      submittedAt: buildIstTimestamp(dayMinus1, 17, 45),
+      reviewedAt: buildIstTimestamp(day0, 10, 0),
     },
   ];
 }
 
-function makeInitialEventNotifications() {
+function makeInitialEventNotifications(baseDemoDate) {
   return [
     {
       id: 'evt-note-seed-201',
       title: 'Approved: EVT-SIM-201',
-      message:
-        'Approved: EVT-SIM-201 boosted your daily cap to 10.0 u for 21 Dec 2026 only.',
+      message: `Approved: EVT-SIM-201 boosted your daily cap to 10.0 u for ${formatDisplayDate(baseDemoDate)} only.`,
       is_read: false,
-      created_at: new Date(Date.now() - 4 * 3600 * 1000).toISOString(),
+      created_at: buildIstTimestamp(baseDemoDate, 10, 0),
       is_event_notification: true,
     },
   ];
@@ -129,23 +215,67 @@ function makeInitialEventNotifications() {
 const EventRequestsContext = createContext(null);
 
 export function EventRequestsProvider({ children }) {
-  const [eventRequests, setEventRequests] = useState(makeInitialEventRequests);
-  const [eventNotifications, setEventNotifications] = useState(makeInitialEventNotifications);
-  const [terminalDateMode, setTerminalDateMode] = useState('event_day'); // 'event_day' | 'next_day'
+  const [baseDemoDate] = useState(() => getCurrentIstIsoDate());
+  const [activeDemoDate, setActiveDemoDateState] = useState(() => getCurrentIstIsoDate());
+  const [eventRequests, setEventRequests] = useState(() => makeInitialEventRequests(baseDemoDate));
+  const [eventNotifications, setEventNotifications] = useState(() =>
+    makeInitialEventNotifications(baseDemoDate)
+  );
+  // Synced with primary token's active-day usage
+  const [dailyUsedUnits, setDailyUsedUnits] = useState(1.0);
 
-  const pushNotification = useCallback((title, message) => {
-    setEventNotifications((prev) => [
-      {
-        id: `evt-note-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-        title,
-        message,
-        is_read: false,
-        created_at: new Date().toISOString(),
-        is_event_notification: true,
-      },
-      ...prev,
-    ]);
+  const terminalDateMode = activeDemoDate > baseDemoDate ? 'next_day' : 'event_day';
+
+  const setActiveDemoDate = useCallback(
+    (iso) => {
+      if (!iso || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) return;
+      setActiveDemoDateState(iso);
+    },
+    []
+  );
+
+  const setDemoDateOffset = useCallback(
+    (offsetDays) => {
+      setActiveDemoDateState(addDaysToIso(baseDemoDate, offsetDays));
+    },
+    [baseDemoDate]
+  );
+
+  const setTerminalDateMode = useCallback(
+    (mode) => {
+      setActiveDemoDateState(mode === 'next_day' ? addDaysToIso(baseDemoDate, 1) : baseDemoDate);
+    },
+    [baseDemoDate]
+  );
+
+  const resetDemoDate = useCallback(() => {
+    setActiveDemoDateState(baseDemoDate);
+  }, [baseDemoDate]);
+
+  const syncDailyUsed = useCallback((used) => {
+    const num = Number(used);
+    if (Number.isFinite(num) && num >= 0) {
+      setDailyUsedUnits(Math.round(num * 10) / 10);
+    }
   }, []);
+
+  const pushNotification = useCallback(
+    (title, message) => {
+      const stamp = getCurrentIstCounterStamp(activeDemoDate);
+      setEventNotifications((prev) => [
+        {
+          id: `evt-note-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          title,
+          message,
+          is_read: false,
+          created_at: stamp.iso,
+          is_event_notification: true,
+        },
+        ...prev,
+      ]);
+    },
+    [activeDemoDate]
+  );
 
   const submitEventRequest = useCallback(
     ({ eventType, eventDate, adultGuests, venueArea, requestedUnits, explanation, proofs }) => {
@@ -155,10 +285,12 @@ export function EventRequestsProvider({ children }) {
           ...eventRequests.map((r) => Number(String(r.refId).split('-').pop()) || 204)
         ) + 1;
       const refId = `EVT-SIM-${nextNum}`;
+      const stamp = getCurrentIstCounterStamp(activeDemoDate);
       const record = {
         refId,
         token: UNIFIED_CITIZEN_TOKEN,
         eventType,
+        dayOffset: diffDaysIso(eventDate, baseDemoDate),
         eventDate,
         adultGuests: Number(adultGuests),
         venueArea: venueArea.trim(),
@@ -170,7 +302,7 @@ export function EventRequestsProvider({ children }) {
         approvedDate: null,
         checklistVerified: false,
         reviewerNote: '',
-        submittedAt: new Date().toISOString(),
+        submittedAt: stamp.iso,
         reviewedAt: null,
       };
       setEventRequests((prev) => [record, ...prev]);
@@ -182,12 +314,13 @@ export function EventRequestsProvider({ children }) {
       );
       return record;
     },
-    [eventRequests, pushNotification]
+    [eventRequests, pushNotification, activeDemoDate, baseDemoDate]
   );
 
   const reviewEventRequest = useCallback(
     (refId, { decision, approvedUnits, reviewerNote }) => {
       const trimmedNote = String(reviewerNote || '').trim();
+      const stamp = getCurrentIstCounterStamp(activeDemoDate);
       let updatedRecord = null;
 
       setEventRequests((prev) =>
@@ -206,7 +339,7 @@ export function EventRequestsProvider({ children }) {
               checklistVerified: true,
               reviewerNote:
                 trimmedNote || 'All 3 proof checks verified by independent human reviewer (demo).',
-              reviewedAt: new Date().toISOString(),
+              reviewedAt: stamp.iso,
             };
             return updatedRecord;
           }
@@ -219,7 +352,7 @@ export function EventRequestsProvider({ children }) {
               checklistVerified: false,
               reviewerNote:
                 trimmedNote || 'Please attach a clearer venue receipt matching the event date.',
-              reviewedAt: new Date().toISOString(),
+              reviewedAt: stamp.iso,
             };
             return updatedRecord;
           }
@@ -231,23 +364,31 @@ export function EventRequestsProvider({ children }) {
             checklistVerified: false,
             reviewerNote:
               trimmedNote || 'Request could not be verified with the submitted proofs.',
-            reviewedAt: new Date().toISOString(),
+            reviewedAt: stamp.iso,
           };
           return updatedRecord;
         })
       );
 
-      if (decision === 'Approved') {
-        setTerminalDateMode('event_day');
-      }
-
       if (updatedRecord) {
         if (decision === 'Approved') {
+          const isFuture = updatedRecord.approvedDate > activeDemoDate;
+          const isPast = updatedRecord.approvedDate < activeDemoDate;
           pushNotification(
             `Approved: ${updatedRecord.refId}`,
-            `Approved: ${updatedRecord.refId} boosted your daily cap to ${updatedRecord.approvedDailyCap.toFixed(
-              1
-            )} u for ${formatDisplayDate(updatedRecord.approvedDate)} only.`
+            isFuture
+              ? `Approved: ${updatedRecord.refId} (${updatedRecord.approvedDailyCap.toFixed(
+                  1
+                )} u) is scheduled for ${formatDisplayDate(
+                  updatedRecord.approvedDate
+                )} only (activates on that date in Verify Customer).`
+              : isPast
+                ? `Approved: ${updatedRecord.refId} (${updatedRecord.approvedDailyCap.toFixed(
+                    1
+                  )} u) is expired for active demo date ${formatDisplayDate(activeDemoDate)}.`
+                : `Approved: ${updatedRecord.refId} (${updatedRecord.approvedDailyCap.toFixed(
+                    1
+                  )} u) is now live for ${formatDisplayDate(updatedRecord.approvedDate)} only.`
           );
         } else if (decision === 'More Proof Requested') {
           pushNotification(
@@ -264,13 +405,56 @@ export function EventRequestsProvider({ children }) {
 
       return updatedRecord;
     },
-    [pushNotification]
+    [pushNotification, activeDemoDate]
   );
+
+  const revokeEventApproval = useCallback(
+    (refId, reason) => {
+      const cleaned = String(reason || '').trim();
+      const stamp = getCurrentIstCounterStamp(activeDemoDate);
+      let updatedRecord = null;
+      setEventRequests((prev) =>
+        prev.map((req) => {
+          if (req.refId !== refId) return req;
+          updatedRecord = {
+            ...req,
+            status: 'Revoked',
+            approvedDailyCap: null,
+            approvedDate: null,
+            checklistVerified: false,
+            reviewerNote:
+              cleaned || 'Approval revoked by Govt / Excise Admin (demo).',
+            reviewedAt: stamp.iso,
+          };
+          return updatedRecord;
+        })
+      );
+      if (updatedRecord) {
+        pushNotification(
+          `Approval Revoked (${updatedRecord.refId})`,
+          `Temporary event approval was revoked by Govt / Excise Admin. Reason: ${updatedRecord.reviewerNote}`
+        );
+      }
+      return updatedRecord;
+    },
+    [pushNotification, activeDemoDate]
+  );
+
+  const resetEventDemoState = useCallback(() => {
+    const freshBase = getCurrentIstIsoDate();
+    setEventRequests(makeInitialEventRequests(freshBase));
+    setEventNotifications(makeInitialEventNotifications(freshBase));
+    setActiveDemoDateState(freshBase);
+  }, []);
 
   const markEventNotificationRead = useCallback((id) => {
     setEventNotifications((prev) =>
       prev.map((n) => (n.id === id ? { ...n, is_read: true } : n))
     );
+  }, []);
+
+  const markAllEventNotificationsRead = useCallback(() => {
+    setEventNotifications((prev) => prev.map((n) => ({ ...n, is_read: true })));
   }, []);
 
   // Privacy-safe summary exposed to the Shopkeeper Verify Customer screen ONLY
@@ -280,38 +464,77 @@ export function EventRequestsProvider({ children }) {
       (r) => r.token === UNIFIED_CITIZEN_TOKEN && r.status === 'Approved' && r.approvedDailyCap
     );
     if (approvedList.length === 0) return null;
-    // Prefer today's pre-approved event (21 Dec 2026), otherwise most recently approved
-    const approved =
-      approvedList.find((r) => r.approvedDate === DEMO_TODAY_ISO) || approvedList[0];
+    const exactMatch = approvedList.find((r) => r.approvedDate === activeDemoDate);
+    const approved = exactMatch || approvedList[0];
     return {
       refId: approved.refId,
       approvedDate: approved.approvedDate,
       approvedDailyCap: approved.approvedDailyCap,
-      isActive: terminalDateMode === 'event_day',
-      isExpired: terminalDateMode === 'next_day',
+      isActive: approved.approvedDate === activeDemoDate,
+      isExpired: approved.approvedDate < activeDemoDate,
+      isUpcoming: approved.approvedDate > activeDemoDate,
     };
-  }, [eventRequests, terminalDateMode]);
+  }, [eventRequests, activeDemoDate]);
+
+  const activeTodayApproved = useMemo(() => {
+    return (
+      eventRequests.find(
+        (r) =>
+          r.token === UNIFIED_CITIZEN_TOKEN &&
+          r.status === 'Approved' &&
+          r.approvedDailyCap &&
+          r.approvedDate === activeDemoDate
+      ) || null
+    );
+  }, [eventRequests, activeDemoDate]);
+
+  const demoDayOffset = diffDaysIso(activeDemoDate, baseDemoDate);
 
   const value = useMemo(
     () => ({
       unifiedToken: UNIFIED_CITIZEN_TOKEN,
+      baseDemoDate,
+      activeDemoDate,
+      demoDayOffset,
+      setActiveDemoDate,
+      setDemoDateOffset,
+      resetDemoDate,
       eventRequests,
       eventNotifications,
       terminalDateMode,
       setTerminalDateMode,
+      dailyUsedUnits,
+      syncDailyUsed,
+      activeTodayApproved,
       latestApprovedBoost,
       submitEventRequest,
       reviewEventRequest,
+      revokeEventApproval,
+      resetEventDemoState,
       markEventNotificationRead,
+      markAllEventNotificationsRead,
     }),
     [
+      baseDemoDate,
+      activeDemoDate,
+      demoDayOffset,
+      setActiveDemoDate,
+      setDemoDateOffset,
+      resetDemoDate,
       eventRequests,
       eventNotifications,
       terminalDateMode,
+      setTerminalDateMode,
+      dailyUsedUnits,
+      syncDailyUsed,
+      activeTodayApproved,
       latestApprovedBoost,
       submitEventRequest,
       reviewEventRequest,
+      revokeEventApproval,
+      resetEventDemoState,
       markEventNotificationRead,
+      markAllEventNotificationsRead,
     ]
   );
 

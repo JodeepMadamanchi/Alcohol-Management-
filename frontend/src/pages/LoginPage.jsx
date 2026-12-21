@@ -32,13 +32,13 @@ const FALLBACK_DEMO_ACCOUNTS = [
   },
   {
     email: 'admin.demo@civitrack.local',
-    full_name: 'Meera Nair (Demo Excise Admin)',
+    full_name: 'Excise Officer · Demo Admin',
     role: 'government_admin',
     demo_password: '',
   },
   {
     email: 'healthcare.demo@civitrack.local',
-    full_name: 'Dr. Devika Kulkarni (Demo Public Health)',
+    full_name: 'Dr. Devika Kulkarni · Public Health Demo',
     role: 'healthcare',
     demo_password: '',
   },
@@ -56,8 +56,8 @@ const ROLE_META = {
     icon: Store,
   },
   government_admin: {
-    label: 'Government Admin',
-    hint: 'Monitoring, alerts, forecasts, policy & audit logs',
+    label: 'Govt / Excise Admin Portal',
+    hint: 'Event limit approvals, oversight, alerts, policy & audit logs',
     icon: Landmark,
   },
   healthcare: {
@@ -82,10 +82,10 @@ export default function LoginPage() {
 
   useEffect(() => {
     if (!user || !ROLE_ROUTES[user.role]) return;
-    if (initialTab === 'event_approvals' && user.role !== 'shopkeeper') return;
+    if (initialTab === 'event_approvals' && user.role !== 'government_admin') return;
     navigate(ROLE_ROUTES[user.role], {
       replace: true,
-      state: user.role === 'shopkeeper' && initialTab ? { initialTab } : undefined,
+      state: user.role === 'government_admin' && initialTab ? { initialTab } : undefined,
     });
   }, [user, navigate, initialTab]);
 
@@ -117,7 +117,7 @@ export default function LoginPage() {
       const target = ROLE_ROUTES[signedIn.role] || '/';
       navigate(target, {
         replace: true,
-        state: signedIn.role === 'shopkeeper' && initialTab ? { initialTab } : undefined,
+        state: signedIn.role === 'government_admin' && initialTab ? { initialTab } : undefined,
       });
     } catch (err) {
       setError(err.message || 'Unable to sign in. Make sure the Express server is running.');
@@ -140,7 +140,7 @@ export default function LoginPage() {
       const target = ROLE_ROUTES[signedIn.role] || '/';
       navigate(target, {
         replace: true,
-        state: signedIn.role === 'shopkeeper' && initialTab ? { initialTab } : undefined,
+        state: signedIn.role === 'government_admin' && initialTab ? { initialTab } : undefined,
       });
     } catch (err) {
       setError(err.message || 'Unable to sign in. Make sure the Express server is running.');

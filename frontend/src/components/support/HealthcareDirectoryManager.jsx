@@ -121,7 +121,11 @@ export function HealthcareDirectoryManager({ userRole, refreshKey = 0 }) {
           method: 'POST',
           body: JSON.stringify({ ...editableFields, verification_status: initialVerification, languages }),
         });
-        setSuccess('New fictional demo support service added.');
+        setSuccess(
+          initialVerification === 'verified'
+            ? 'Added & Marked Demo Verified — visible to citizens.'
+            : 'Added & Hidden Until Verified'
+        );
       }
       setModalOpen(false);
       setModalError('');
@@ -274,6 +278,11 @@ export function HealthcareDirectoryManager({ userRole, refreshKey = 0 }) {
                   >
                     {res.is_active ? 'Active' : 'Inactive'}
                   </span>
+                  {res.verification_status !== 'verified' && res.is_active && (
+                    <span className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-900 dark:border-amber-700/60 dark:bg-amber-950/30 dark:text-amber-200">
+                      Hidden from citizens until verified
+                    </span>
+                  )}
                   <span className="rounded-full bg-cream-200 px-2 py-0.5 text-[10px] font-semibold text-charcoal-700 dark:bg-charcoal-700 dark:text-sage-200">
                     {res.data_origin === 'runtime_demo' ? 'New Demo' : 'Seeded Sample'}
                   </span>
@@ -289,7 +298,10 @@ export function HealthcareDirectoryManager({ userRole, refreshKey = 0 }) {
                 <div className="mt-3 space-y-1 text-[11px] text-charcoal-600 dark:text-sage-300">
                   <div>
                     <strong>Area:</strong> {res.district}
-                    {res.zone ? ` · ${res.zone}` : ''} · {labelFor(SERVICE_MODES, res.service_mode)}
+                    {res.zone && res.zone.toLowerCase() !== labelFor(SERVICE_MODES, res.service_mode).toLowerCase()
+                      ? ` · ${res.zone}`
+                      : ''}{' '}
+                    · {labelFor(SERVICE_MODES, res.service_mode)}
                   </div>
                   <div>
                     <strong>Hours:</strong> {res.availability_hours} ·{' '}
@@ -298,7 +310,7 @@ export function HealthcareDirectoryManager({ userRole, refreshKey = 0 }) {
                   <div>{res.contact_info}</div>
                 </div>
 
-                {/* Suppressed aggregate resource metrics */}
+                {/* Suppressed aggregate resource metrics (no subtraction leaks) */}
                 {res.metrics && (
                   <div className="mt-3 grid grid-cols-2 gap-2 rounded-xl bg-sage-50 p-2.5 text-[10px] dark:bg-charcoal-900">
                     <div>
@@ -308,7 +320,10 @@ export function HealthcareDirectoryManager({ userRole, refreshKey = 0 }) {
                       <div className="mt-0.5 font-bold tabular-nums">
                         {res.metrics.referral_metrics_suppressed
                           ? `Suppressed (<${res.metrics.threshold})`
-                          : `${res.metrics.total_referrals} (${res.metrics.active_referral_count} active)`}
+                          : res.metrics.active_referral_count_suppressed ||
+                              res.metrics.active_referral_count === null
+                            ? `${res.metrics.total_referrals} total`
+                            : `${res.metrics.total_referrals} (${res.metrics.active_referral_count} active)`}
                       </div>
                     </div>
                     <div>
@@ -330,14 +345,18 @@ export function HealthcareDirectoryManager({ userRole, refreshKey = 0 }) {
                   <button
                     type="button"
                     onClick={() => openEdit(res)}
-                    className="inline-flex items-center gap-1 rounded-full border border-sage-200 px-3 py-1 text-[11px] font-semibold hover:bg-sage-100 dark:border-charcoal-600 dark:hover:bg-charcoal-700"
+                    className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-sage-200 px-2.5 py-1 text-[11px] font-semibold hover:bg-sage-100 dark:border-charcoal-600 dark:hover:bg-charcoal-700"
                   >
                     <Edit3 className="h-3 w-3" /> Edit
                   </button>
                   <button
                     type="button"
                     onClick={() => handleToggleVerify(res)}
-                    className="inline-flex items-center gap-1 rounded-full border border-sage-200 px-3 py-1 text-[11px] font-semibold hover:bg-sage-100 dark:border-charcoal-600 dark:hover:bg-charcoal-700"
+                    className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-2.5 py-1 text-[11px] font-semibold transition ${
+                      res.verification_status === 'verified'
+                        ? 'border-sage-200 hover:bg-sage-100 dark:border-charcoal-600 dark:hover:bg-charcoal-700'
+                        : 'border-[#0B3423] bg-[#0B3423] text-white hover:bg-[#144732] dark:border-marigold-400 dark:bg-marigold-400 dark:text-charcoal-950'
+                    }`}
                   >
                     <BadgeCheck className="h-3 w-3" />
                     {res.verification_status === 'verified' ? 'Mark Unverified' : 'Verify (Demo)'}
@@ -345,7 +364,7 @@ export function HealthcareDirectoryManager({ userRole, refreshKey = 0 }) {
                   <button
                     type="button"
                     onClick={() => handleToggleActive(res)}
-                    className="inline-flex items-center gap-1 rounded-full border border-sage-200 px-3 py-1 text-[11px] font-semibold hover:bg-sage-100 dark:border-charcoal-600 dark:hover:bg-charcoal-700"
+                    className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-sage-200 px-2.5 py-1 text-[11px] font-semibold hover:bg-sage-100 dark:border-charcoal-600 dark:hover:bg-charcoal-700"
                   >
                     <Power className="h-3 w-3" />
                     {res.is_active ? 'Deactivate' : 'Reactivate'}
@@ -356,6 +375,42 @@ export function HealthcareDirectoryManager({ userRole, refreshKey = 0 }) {
           ))}
         </div>
       )}
+
+      {/* Real Public Support Helplines in India (Reference Only) */}
+      <div className="civic-card border-forest-600/30 bg-[#FAF9F5] p-5 dark:border-charcoal-700 dark:bg-charcoal-900/60">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-sm font-extrabold text-[#0B3423] dark:text-cream-50">
+            Real Public Support Helplines in India (Reference Only — Not Demo Data)
+          </h3>
+          <span className="rounded-full bg-sage-100 px-2.5 py-0.5 text-[10px] font-semibold text-forest-800 dark:bg-forest-900/50 dark:text-sage-200">
+            Verified Public Helplines
+          </span>
+        </div>
+        <div className="mt-3 grid gap-3 sm:grid-cols-2">
+          <div className="rounded-xl border border-sage-200 bg-white p-3.5 text-xs dark:border-charcoal-700 dark:bg-charcoal-800">
+            <div className="font-bold text-[#0B3423] dark:text-cream-50">
+              Tele-MANAS <span className="font-normal text-charcoal-600 dark:text-sage-300">(24/7, MoHFW / NIMHANS)</span>
+            </div>
+            <div className="mt-1 font-mono text-sm font-extrabold text-forest-800 dark:text-marigold-300">
+              14416 <span className="font-sans text-xs font-normal text-charcoal-600 dark:text-sage-300">or</span> 1-800-891-4416
+            </div>
+            <div className="mt-1 text-[11px] text-charcoal-600 dark:text-sage-300">
+              Free mental-health &amp; substance-use support in Kannada, Telugu, Hindi, English &amp; more.
+            </div>
+          </div>
+          <div className="rounded-xl border border-sage-200 bg-white p-3.5 text-xs dark:border-charcoal-700 dark:bg-charcoal-800">
+            <div className="font-bold text-[#0B3423] dark:text-cream-50">
+              National De-addiction Helpline <span className="font-normal text-charcoal-600 dark:text-sage-300">(MoSJE)</span>
+            </div>
+            <div className="mt-1 font-mono text-sm font-extrabold text-forest-800 dark:text-marigold-300">
+              1800-11-0031 <span className="font-sans text-xs font-normal text-charcoal-600 dark:text-sage-300">(plus 14446)</span>
+            </div>
+            <div className="mt-1 text-[11px] text-charcoal-600 dark:text-sage-300">
+              Toll-free counselling &amp; referral guidance · Mon–Sat, 9:30 AM – 6:00 PM.
+            </div>
+          </div>
+        </div>
+      </div>
 
       {/* Add / Edit modal */}
       {modalOpen && (

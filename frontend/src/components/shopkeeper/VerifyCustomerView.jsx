@@ -78,7 +78,17 @@ export function VerifyCustomerView({
     scenario === 'limit_reached'
       ? 0.0
       : Math.max(0, Math.round((effectiveDailyCap - dailyUsed) * 10) / 10);
-  const maxStepUnits = isEventBoostActive ? Math.max(5.0, effectiveDailyRemaining) : 5.0;
+  const weeklyRemaining = Number(quota?.weekly_remaining ?? 7.1);
+  const monthlyRemaining = Number(quota?.monthly_remaining ?? 27.3);
+  const maxBuyableNow = Math.max(
+    0,
+    Math.round(Math.min(effectiveDailyRemaining, weeklyRemaining, monthlyRemaining) * 10) / 10
+  );
+  const limitedByWeekly =
+    isEventBoostActive &&
+    effectiveDailyRemaining > weeklyRemaining &&
+    weeklyRemaining <= monthlyRemaining;
+  const maxStepUnits = isEventBoostActive ? Math.max(5.0, maxBuyableNow) : 5.0;
 
   const resetTerminal = () => {
     setResetToken((n) => n + 1);
@@ -356,7 +366,7 @@ export function VerifyCustomerView({
       };
     }
 
-    if (unitsToIssue > effectiveDailyRemaining + 1e-6) {
+    if (unitsToIssue > maxBuyableNow + 1e-6) {
       return {
         code: 'eligible',
         pill: 'MAJOR (21+) · ELIGIBLE',
@@ -365,7 +375,9 @@ export function VerifyCustomerView({
         tokenText: quota?.token || 'CTK-89F2-BLR',
         syncText: 'Unified ✓',
         hideQuota: false,
-        lockReason: `Locked: Requested ${unitsToIssue.toFixed(1)} u exceeds daily remaining (${effectiveDailyRemaining.toFixed(1)} u)`,
+        lockReason: limitedByWeekly
+          ? `Locked: Requested ${unitsToIssue.toFixed(1)} u exceeds weekly cap remaining (${weeklyRemaining.toFixed(1)} u)`
+          : `Locked: Requested ${unitsToIssue.toFixed(1)} u exceeds max buyable now (${maxBuyableNow.toFixed(1)} u)`,
       };
     }
 
@@ -825,23 +837,20 @@ export function VerifyCustomerView({
             ) : (
               <>
                 {isEventBoostActive && (
-                  <div className="mt-3 space-y-1 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 dark:border-emerald-900/60 dark:bg-emerald-950/40">
-                    <div className="flex items-center gap-1.5 text-[11px] font-extrabold text-emerald-800 dark:text-emerald-200">
-                      <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
-                      <span>
-                        1-Day Event Approval Active · Ref: {eventBoost.refId} · Valid{' '}
-                        {formatDisplayDate(eventBoost.approvedDate)} Only
-                      </span>
-                    </div>
-                    <p className="text-[10px] font-medium text-emerald-900/80 dark:text-emerald-200/80">
-                      Verified by Human Reviewer · Event proofs hidden from shopkeeper
+                  <div className="mt-3 space-y-1">
+                    <span className="inline-flex items-center gap-1.5 rounded-full border border-[#D8E2DC] bg-[#F1F5F2] px-3 py-1 text-[11px] font-bold text-[#0B3423] dark:border-emerald-900/60 dark:bg-emerald-950/40 dark:text-emerald-200">
+                      <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-[#2D6A4F] dark:text-emerald-300" />
+                      Daily Cap: {effectiveDailyCap.toFixed(1)} u · Govt-Approved 1-Day Limit
+                    </span>
+                    <p className="text-[10px] font-medium text-charcoal-500 dark:text-sage-300/80">
+                      No action needed — automatically synced
                     </p>
                   </div>
                 )}
 
                 {isEventBoostExpired && (
                   <div className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-[#D6D3C8] bg-[#F3F2EC] px-3 py-1 text-[11px] font-semibold text-charcoal-600 dark:border-charcoal-600 dark:bg-charcoal-800 dark:text-sage-300">
-                    Previous 1-day event approval expired · Standard cap active.
+                    Standard daily cap active ({standardDailyCap.toFixed(1)} u).
                   </div>
                 )}
 
@@ -903,8 +912,10 @@ export function VerifyCustomerView({
                   </div>
                 </div>
                 {isEventBoostActive ? (
-                  <p className="mt-3 text-[11px] font-medium leading-relaxed text-emerald-900 dark:text-emerald-300">
-                    Permanent personal caps (3.5 / 12 / 45 u) are unchanged — resets automatically tomorrow.
+                  <p className="mt-3 text-[11px] font-medium leading-relaxed text-charcoal-600 tabular-nums dark:text-sage-300">
+                    {limitedByWeekly
+                      ? `Daily left: ${effectiveDailyRemaining.toFixed(1)} u · Max buyable now: ${maxBuyableNow.toFixed(1)} u (limited by weekly cap).`
+                      : `Max buyable now: ${maxBuyableNow.toFixed(1)} u · Automatically reverts to standard ${standardDailyCap.toFixed(1)} u tomorrow.`}
                   </p>
                 ) : (
                   <p className="mt-3 text-[11px] leading-relaxed text-charcoal-500 dark:text-sage-300/75">
