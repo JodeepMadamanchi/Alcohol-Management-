@@ -23,6 +23,7 @@ import {
   updateVoluntaryLimits,
 } from './policy.js';
 import { evaluatePurchaseRisk, trainAndGenerateForecasts } from './ml.js';
+import { registerOvseRoutes } from './ovse.js';
 import {
   ACTIVE_REFERRAL_STATUSES,
   AGE_BANDS,
@@ -2185,6 +2186,8 @@ export function createApiRouter(store) {
     const result = resetSupportDemoData(store, req.user);
     return res.json({ reset: true, ...result });
   });
+
+  registerOvseRoutes(router, store, requireRoles);
 
   return router;
 }

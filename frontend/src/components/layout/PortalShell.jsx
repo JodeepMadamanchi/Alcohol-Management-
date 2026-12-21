@@ -9,7 +9,20 @@ import { ThemeToggle } from '../ui/ThemeToggle';
 /**
  * Shared portal shell ready for Phase 5 dashboards.
  */
-export function PortalShell({ title, subtitle, navItems = [], activeTab, onTabChange, children }) {
+export function PortalShell({
+  title,
+  subtitle,
+  navItems = [],
+  activeTab,
+  onTabChange,
+  bannerText,
+  sidebarLabel,
+  operatorName,
+  operatorEmail,
+  footerExtra,
+  shopkeeperTheme = false,
+  children,
+}) {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
 
@@ -18,26 +31,45 @@ export function PortalShell({ title, subtitle, navItems = [], activeTab, onTabCh
     navigate('/login');
   };
 
+  const resolvedBanner =
+    bannerText ||
+    'Simulated hackathon demo data only · No real Aadhaar or government integration · Limits are illustrative demo policy settings';
+  const resolvedSidebarLabel =
+    sidebarLabel || (user ? ROLE_LABELS[user.role] || user.role : 'Portal');
+  const resolvedOperatorName = operatorName || user?.full_name;
+  const resolvedOperatorEmail = operatorEmail || user?.email;
+
   return (
-    <div className="min-h-screen bg-cream-100 text-charcoal-900 dark:bg-charcoal-950 dark:text-cream-100">
+    <div
+      className={`min-h-screen text-charcoal-900 dark:bg-charcoal-950 dark:text-cream-100 ${
+        shopkeeperTheme ? 'bg-[#FAF9F5]' : 'bg-cream-100'
+      }`}
+    >
       {/* Simulated Data Disclaimer Bar */}
-      <div className="bg-forest-900 px-4 py-1.5 text-center text-[11px] font-medium text-sage-100 dark:bg-charcoal-900 dark:text-sage-200">
+      <div
+        className={`px-4 py-1.5 text-center text-[11px] font-medium dark:bg-charcoal-900 dark:text-sage-200 ${
+          shopkeeperTheme ? 'bg-[#0B3423] text-[#E6EFEA]' : 'bg-forest-900 text-sage-100'
+        }`}
+      >
         <span className="inline-flex items-center gap-1.5">
-          <ShieldAlert className="h-3.5 w-3.5 text-marigold-300" />
-          Simulated hackathon demo data only · No real Aadhaar or government integration · Limits
-          are illustrative demo policy settings
+          <ShieldAlert className="h-3.5 w-3.5 shrink-0 text-marigold-300" />
+          <span>{resolvedBanner}</span>
         </span>
       </div>
 
       <div className="flex min-h-[calc(100vh-30px)]">
         {/* Sidebar */}
-        <aside className="hidden w-64 shrink-0 flex-col border-r border-sage-200/80 bg-cream-50 p-5 dark:border-charcoal-800 dark:bg-charcoal-900 lg:flex">
+        <aside
+          className={`hidden w-64 shrink-0 flex-col border-r p-5 dark:border-charcoal-800 dark:bg-charcoal-900 lg:flex ${
+            shopkeeperTheme ? 'border-[#E5E3DA] bg-white' : 'border-sage-200/80 bg-cream-50'
+          }`}
+        >
           <Link to="/" className="mb-8 focus:outline-none">
             <BrandMark />
           </Link>
 
           <div className="mb-3 px-2 text-[10px] font-bold uppercase tracking-[0.16em] text-charcoal-600/70 dark:text-sage-300/60">
-            {user ? ROLE_LABELS[user.role] || user.role : 'Portal'}
+            {resolvedSidebarLabel}
           </div>
 
           <nav className="flex-1 space-y-1">
@@ -51,28 +83,41 @@ export function PortalShell({ title, subtitle, navItems = [], activeTab, onTabCh
                   onClick={() => onTabChange && onTabChange(item.id)}
                   className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-sm font-semibold transition ${
                     isActive
-                      ? 'bg-forest-900 text-cream-50 dark:bg-marigold-400 dark:text-charcoal-950'
-                      : 'text-charcoal-600 hover:bg-sage-100 dark:text-sage-200 dark:hover:bg-charcoal-800'
+                      ? shopkeeperTheme
+                        ? 'bg-[#0B3423] text-white dark:bg-marigold-400 dark:text-charcoal-950'
+                        : 'bg-forest-900 text-cream-50 dark:bg-marigold-400 dark:text-charcoal-950'
+                      : shopkeeperTheme
+                        ? 'text-charcoal-600 hover:bg-[#F3F2EC] dark:text-sage-200 dark:hover:bg-charcoal-800'
+                        : 'text-charcoal-600 hover:bg-sage-100 dark:text-sage-200 dark:hover:bg-charcoal-800'
                   }`}
                 >
-                  {Icon && <Icon className="h-4 w-4" />}
+                  {Icon && <Icon className="h-4 w-4 shrink-0" />}
                   {item.label}
                 </button>
               );
             })}
           </nav>
 
-          <div className="mt-6 border-t border-sage-200/80 pt-4 dark:border-charcoal-800">
-            <div className="truncate text-xs font-bold text-forest-900 dark:text-cream-50">
-              {user?.full_name}
+          <div
+            className={`mt-6 border-t pt-4 dark:border-charcoal-800 ${
+              shopkeeperTheme ? 'border-[#E5E3DA]' : 'border-sage-200/80'
+            }`}
+          >
+            <div className="truncate text-xs font-bold text-[#0B3423] dark:text-cream-50">
+              {resolvedOperatorName}
             </div>
             <div className="truncate text-[11px] text-charcoal-600 dark:text-sage-300">
-              {user?.email}
+              {resolvedOperatorEmail}
             </div>
+            {footerExtra}
             <button
               type="button"
               onClick={handleLogout}
-              className="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-xl border border-sage-200 px-3 py-2 text-xs font-semibold text-charcoal-600 transition hover:bg-sage-100 dark:border-charcoal-700 dark:text-sage-200 dark:hover:bg-charcoal-800"
+              className={`mt-3 inline-flex w-full items-center justify-center gap-2 rounded-xl border px-3 py-2 text-xs font-semibold text-charcoal-600 transition dark:border-charcoal-700 dark:text-sage-200 dark:hover:bg-charcoal-800 ${
+                shopkeeperTheme
+                  ? 'border-[#E5E3DA] hover:bg-[#F3F2EC]'
+                  : 'border-sage-200 hover:bg-sage-100'
+              }`}
             >
               <LogOut className="h-3.5 w-3.5" />
               Sign Out
@@ -81,14 +126,22 @@ export function PortalShell({ title, subtitle, navItems = [], activeTab, onTabCh
         </aside>
 
         {/* Main Content */}
-        <div className="flex flex-1 flex-col">
-          <header className="flex items-center justify-between gap-4 border-b border-sage-200/80 bg-cream-50/80 px-5 py-4 backdrop-blur-sm dark:border-charcoal-800 dark:bg-charcoal-900/80 sm:px-8">
-            <div>
+        <div className="flex min-w-0 flex-1 flex-col">
+          <header
+            className={`flex items-center justify-between gap-4 border-b px-5 py-4 backdrop-blur-sm dark:border-charcoal-800 dark:bg-charcoal-900/80 sm:px-8 ${
+              shopkeeperTheme
+                ? 'border-[#E5E3DA] bg-white/95'
+                : 'border-sage-200/80 bg-cream-50/80'
+            }`}
+          >
+            <div className="min-w-0">
               <h1 className="text-xl font-extrabold tracking-tight text-forest-900 dark:text-cream-50 sm:text-2xl">
                 {title}
               </h1>
               {subtitle && (
-                <p className="text-xs text-charcoal-600 dark:text-sage-300 sm:text-sm">{subtitle}</p>
+                <p className="truncate text-xs text-charcoal-600 dark:text-sage-300 sm:text-sm">
+                  {subtitle}
+                </p>
               )}
             </div>
             <div className="flex items-center gap-2.5">
@@ -105,7 +158,11 @@ export function PortalShell({ title, subtitle, navItems = [], activeTab, onTabCh
           </header>
 
           {navItems.length > 0 && (
-            <div className="flex gap-2 overflow-x-auto border-b border-sage-200/80 bg-cream-50 px-4 py-2.5 dark:border-charcoal-800 dark:bg-charcoal-900 lg:hidden">
+            <div
+              className={`flex gap-2 overflow-x-auto border-b px-4 py-2.5 dark:border-charcoal-800 dark:bg-charcoal-900 lg:hidden ${
+                shopkeeperTheme ? 'border-[#E5E3DA] bg-white' : 'border-sage-200/80 bg-cream-50'
+              }`}
+            >
               {navItems.map((item) => {
                 const Icon = item.icon;
                 const isActive = activeTab === item.id;
@@ -116,7 +173,9 @@ export function PortalShell({ title, subtitle, navItems = [], activeTab, onTabCh
                     onClick={() => onTabChange && onTabChange(item.id)}
                     className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
                       isActive
-                        ? 'bg-forest-900 text-cream-50 dark:bg-marigold-400 dark:text-charcoal-950'
+                        ? shopkeeperTheme
+                          ? 'bg-[#0B3423] text-white dark:bg-marigold-400 dark:text-charcoal-950'
+                          : 'bg-forest-900 text-cream-50 dark:bg-marigold-400 dark:text-charcoal-950'
                         : 'border border-sage-200 bg-cream-100 text-charcoal-600 dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-sage-200'
                     }`}
                   >
