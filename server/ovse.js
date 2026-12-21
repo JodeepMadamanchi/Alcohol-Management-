@@ -273,39 +273,59 @@ export function registerOvseRoutes(router, store, requireRoles) {
     const proxyAlert = Boolean(req.body?.proxy_alert);
     const altIdType = req.body?.alt_id_type ? String(req.body.alt_id_type).slice(0, 40) : null;
 
+    const isAltId = method === 'Manual-AltID';
+    const eventDailyCapRaw = req.body?.event_daily_cap;
+    const eventRefId = req.body?.event_ref_id ? String(req.body.event_ref_id).slice(0, 32) : null;
+    const hasEventBoost =
+      !isAltId &&
+      Number.isFinite(Number(eventDailyCapRaw)) &&
+      Number(eventDailyCapRaw) > ovse.quota.dailyCap &&
+      Number(eventDailyCapRaw) <= 50;
+    const activeEventCap = hasEventBoost ? round1(eventDailyCapRaw) : null;
+
     if (!['OVSE-App', 'OVSE-PrintQR', 'Manual-AltID'].includes(method)) {
       return res.status(400).json({ detail: 'Unsupported verification method.' });
     }
-    if (!Number.isFinite(units) || units <= 0 || units > 10) {
-      return res.status(400).json({ detail: 'Units must be between 0.5 and 10.0.' });
+    if (!Number.isFinite(units) || units <= 0 || units > (hasEventBoost ? 50 : 10)) {
+      return res.status(400).json({
+        detail: hasEventBoost
+          ? 'Units must be between 0.5 and 50.0.'
+          : 'Units must be between 0.5 and 10.0.',
+      });
     }
 
-    const isAltId = method === 'Manual-AltID';
     if (isAltId) {
       if (units > 1.0) {
         return res.status(400).json({ detail: 'Manual Alt-ID fallback demo is capped at 1.0 u per sale.' });
       }
     } else {
       const snap = getQuotaSnapshot(ovse.quota);
-      if (units > snap.daily_remaining + 1e-6) {
+      const effectiveDailyRemaining = hasEventBoost
+        ? round1(Math.max(0, activeEventCap - snap.daily_used))
+        : snap.daily_remaining;
+      if (units > effectiveDailyRemaining + 1e-6) {
         return res.status(409).json({
-          detail: `Exceeds daily remaining quota (${snap.daily_remaining.toFixed(1)} u available).`,
+          detail: hasEventBoost
+            ? `Exceeds approved 1-day event remaining quota (${effectiveDailyRemaining.toFixed(1)} u available).`
+            : `Exceeds daily remaining quota (${effectiveDailyRemaining.toFixed(1)} u available).`,
         });
       }
-      if (units > snap.weekly_remaining + 1e-6) {
+      if (!hasEventBoost && units > snap.weekly_remaining + 1e-6) {
         return res.status(409).json({
           detail: `Exceeds weekly remaining quota (${snap.weekly_remaining.toFixed(1)} u available).`,
         });
       }
-      if (units > snap.monthly_remaining + 1e-6) {
+      if (!hasEventBoost && units > snap.monthly_remaining + 1e-6) {
         return res.status(409).json({
           detail: `Exceeds monthly remaining quota (${snap.monthly_remaining.toFixed(1)} u available).`,
         });
       }
 
       ovse.quota.dailyUsed = round1(ovse.quota.dailyUsed + units);
-      ovse.quota.weeklyUsed = round1(ovse.quota.weeklyUsed + units);
-      ovse.quota.monthlyUsed = round1(ovse.quota.monthlyUsed + units);
+      if (!hasEventBoost) {
+        ovse.quota.weeklyUsed = round1(ovse.quota.weeklyUsed + units);
+        ovse.quota.monthlyUsed = round1(ovse.quota.monthlyUsed + units);
+      }
     }
 
     const nowIso = new Date().toISOString();
@@ -318,7 +338,13 @@ export function registerOvseRoutes(router, store, requireRoles) {
       token: isAltId ? 'Unlinked (Alt ID)' : ovse.quota.token,
       method,
       units,
-      status: isAltId ? 'Alt ID (Unlinked)' : proxyAlert ? 'Flagged (Review)' : 'Completed',
+      status: isAltId
+        ? 'Alt ID (Unlinked)'
+        : proxyAlert
+          ? 'Flagged (Review)'
+          : hasEventBoost
+            ? `Completed (${eventRefId || 'Event Cap'})`
+            : 'Completed',
       ...(isAltId && altIdType ? { altIdType } : {}),
       proxyAlert: !isAltId && proxyAlert,
     };
@@ -332,7 +358,9 @@ export function registerOvseRoutes(router, store, requireRoles) {
       outcome: isAltId ? 'Alt-ID Fallback' : 'Pass',
       note: isAltId
         ? `Sale ${sale.ref} (${units.toFixed(1)} u) logged via visual ${altIdType || 'physical ID'} check — unlinked quota.`
-        : `Sale ${sale.ref} (${units.toFixed(1)} u) authorized via ${method}${proxyAlert ? ' · Proxy alert flagged for review' : ''}; 0 bytes stored.`,
+        : `Sale ${sale.ref} (${units.toFixed(1)} u) authorized via ${method}${
+            hasEventBoost ? ` · 1-Day Event Cap ${activeEventCap.toFixed(1)} u (${eventRefId || 'EVT-SIM'})` : ''
+          }${proxyAlert ? ' · Proxy alert flagged for review' : ''}; 0 bytes stored.`,
     };
     ovse.verificationLogs.unshift(logEntry);
 

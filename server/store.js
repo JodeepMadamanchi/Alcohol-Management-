@@ -143,7 +143,7 @@ const SUPPORT_RESOURCES_SEED = [
     zone: 'Online',
     service_mode: 'online',
     description: 'Simple self-guided tips for setting voluntary purchase caps and tracking monthly habits.',
-    contact_info: 'Available inside the Citizen Portal (fictional demo guide)',
+    contact_info: 'Open directly below under Optional Wellness Tips',
     availability_hours: 'Always available',
     languages: ['English', 'Kannada', 'Hindi'],
     cost_type: 'free',
@@ -471,7 +471,7 @@ function seedStore(store, daysOfHistory = 180) {
   const primaryProfile = {
     id: store.seq.citizenProfile++,
     user_id: primaryCitizenUser.id,
-    civitrack_id: 'CVT-BLR-1001',
+    civitrack_id: 'CTK-89F2-BLR',
     masked_id_ref: validateMaskedIdRef('XXXX-XXXX-4821'),
     age_verified: true,
     age_band: '25-34',
@@ -592,7 +592,7 @@ function seedStore(store, daysOfHistory = 180) {
       if (c.district === 'Bengaluru Urban' && rng() < 0.25) {
         shop = randChoice(rng, store.shops.slice(0, 6));
       }
-      const hour = randWeightedChoice(rng, [13, 17, 18, 19, 20, 21, 22], [1, 2, 4, 6, 7, 5, 2]);
+      const hour = randWeightedChoice(rng, [7, 9, 11, 12, 13, 14, 15], [1, 2, 4, 6, 7, 5, 2]);
       const minute = randInt(rng, 0, 59);
       const occurred = new Date(Date.UTC(dayDate.getUTCFullYear(), dayDate.getUTCMonth(), dayDate.getUTCDate(), hour, minute, 0));
       const prod = randChoice(rng, rng() < 0.55 ? beerProducts : lightProducts);
@@ -601,32 +601,37 @@ function seedStore(store, daysOfHistory = 180) {
     }
   }
 
-  // Deterministic 30-day history for primary demo citizen (14 entries + 2 Scenario A entries = 16 transactions):
+  // Deterministic 30-day history for primary demo citizen (all placed in 07:00–15:30 UTC = 12:30 PM–9:00 PM IST
+  // so every IST display date matches the YYYYMMDD embedded inside TXN-SIM-YYYYMMDD-...):
   // - Last 24h: 1.0 u used => 2.5 u remaining (of 3.5 u voluntary daily cap)
   // - Last 7d: 4.9 u used (1.0 + 1.0 + 2.0 + 0.9) => 7.1 u remaining (of 12.0 u voluntary weekly cap)
   // - Last 30d: 17.7 u used (4.9 + 12.8) => 27.3 u remaining (of 45.0 u common monthly cap)
-  addTxn(primaryProfile, store.shops[0], new Date(now.getTime() - 4 * 3600 * 1000), [[store.products[0], 1]]);
-  for (const [hoursAgo, prodIdx, qty, shopIdx] of [
-    [4 * 24 + 2, 8, 1, 0],   // 0.9 u (within 7d)
-    [8 * 24 + 6, 9, 1, 1],   // 0.8 u (outside 7d, inside 30d)
-    [10 * 24 + 4, 0, 1, 0],  // 1.0 u
-    [12 * 24 + 5, 8, 1, 3],  // 0.9 u
-    [14 * 24 + 3, 2, 1, 0],  // 1.0 u
-    [16 * 24 + 4, 3, 1, 0],  // 1.5 u
-    [18 * 24 + 5, 9, 1, 1],  // 0.8 u
-    [20 * 24 + 3, 0, 1, 0],  // 1.0 u
-    [22 * 24 + 6, 4, 1, 3],  // 1.4 u
-    [24 * 24 + 4, 0, 1, 0],  // 1.0 u
-    [25 * 24 + 5, 8, 1, 1],  // 0.9 u
-    [27 * 24 + 3, 3, 1, 0],  // 1.5 u
-    [29 * 24 + 2, 2, 1, 0],  // 1.0 u
+  const makeIstEveningDate = (daysAgo, utcHour, utcMinute) => {
+    const base = new Date(now.getTime() - daysAgo * 86400 * 1000);
+    return new Date(Date.UTC(base.getUTCFullYear(), base.getUTCMonth(), base.getUTCDate(), utcHour, utcMinute, 0));
+  };
+  addTxn(primaryProfile, store.shops[0], makeIstEveningDate(0, 8, 40), [[store.products[0], 1]]);
+  for (const [daysAgo, utcHour, utcMinute, prodIdx, qty, shopIdx] of [
+    [4, 13, 15, 8, 1, 0],   // 0.9 u (within 7d)
+    [8, 10, 20, 9, 1, 1],   // 0.8 u (outside 7d, inside 30d)
+    [10, 12, 45, 0, 1, 0],  // 1.0 u
+    [12, 11, 10, 8, 1, 3],  // 0.9 u
+    [14, 14, 5, 2, 1, 0],   // 1.0 u
+    [16, 13, 30, 3, 1, 0],  // 1.5 u
+    [18, 9, 50, 9, 1, 1],   // 0.8 u
+    [20, 12, 15, 0, 1, 0],  // 1.0 u
+    [22, 11, 40, 4, 1, 3],  // 1.4 u
+    [24, 13, 5, 0, 1, 0],   // 1.0 u
+    [25, 10, 35, 8, 1, 1],  // 0.9 u
+    [27, 14, 25, 3, 1, 0],  // 1.5 u
+    [29, 12, 55, 2, 1, 0],  // 1.0 u
   ]) {
-    addTxn(primaryProfile, store.shops[shopIdx], new Date(now.getTime() - hoursAgo * 3600 * 1000), [[store.products[prodIdx], qty]]);
+    addTxn(primaryProfile, store.shops[shopIdx], makeIstEveningDate(daysAgo, utcHour, utcMinute), [[store.products[prodIdx], qty]]);
   }
 
-  // Scenario A: Proxy geo-jump (Indiranagar -> Whitefield in 22 min)
+  // Scenario A: Proxy geo-jump (Indiranagar -> Whitefield in 22 min, 7:10 PM & 7:32 PM IST)
   const d2 = new Date(now.getTime() - 2 * 86400 * 1000);
-  const proxyTime1 = new Date(Date.UTC(d2.getUTCFullYear(), d2.getUTCMonth(), d2.getUTCDate(), 19, 10, 0));
+  const proxyTime1 = new Date(Date.UTC(d2.getUTCFullYear(), d2.getUTCMonth(), d2.getUTCDate(), 13, 40, 0));
   const proxyTime2 = new Date(proxyTime1.getTime() + 22 * 60 * 1000);
   addTxn(primaryProfile, store.shops[0], proxyTime1, [[store.products[0], 1]]);
   const proxyFlaggedTxn = addTxn(
@@ -638,10 +643,10 @@ function seedStore(store, daysOfHistory = 180) {
     'Two purchases across shops ~11.9 km apart within 22 minutes (queued for review).'
   );
 
-  // Scenario B: Unusual high-unit late-hour anomaly
+  // Scenario B: Unusual high-unit late-evening anomaly (8:48 PM IST)
   const anomalyCitizen = store.citizenProfiles[3];
   const d1 = new Date(now.getTime() - 1 * 86400 * 1000);
-  const anomalyTime = new Date(Date.UTC(d1.getUTCFullYear(), d1.getUTCMonth(), d1.getUTCDate(), 23, 18, 0));
+  const anomalyTime = new Date(Date.UTC(d1.getUTCFullYear(), d1.getUTCMonth(), d1.getUTCDate(), 15, 18, 0));
   const anomalyTxn = addTxn(
     anomalyCitizen,
     store.shops[1],
@@ -651,11 +656,11 @@ function seedStore(store, daysOfHistory = 180) {
     'Unusually high standard units at a late hour compared to 60-day baseline.'
   );
 
-  // Scenario C: Gradual upward trend
+  // Scenario C: Gradual upward trend (7:00 PM IST)
   const trendCitizen = store.citizenProfiles[4];
   for (const daysAgo of [12, 10, 8, 6, 5, 3, 2, 1]) {
     const d = new Date(now.getTime() - daysAgo * 86400 * 1000);
-    const ts = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), 20, 30, 0));
+    const ts = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), 13, 30, 0));
     addTxn(trendCitizen, zoneToShop.get(trendCitizen.zone) || store.shops[1], ts, [[store.products[1], 1]]);
   }
 

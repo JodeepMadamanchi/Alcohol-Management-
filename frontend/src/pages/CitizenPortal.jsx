@@ -1,7 +1,11 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
+  Activity,
   AlertTriangle,
+  ArrowLeftRight,
   Bell,
+  CalendarPlus,
   FileWarning,
   HeartHandshake,
   History,
@@ -29,18 +33,22 @@ import {
   SuccessBanner,
 } from '../components/ui/StateViews';
 import { CitizenSupportSection } from '../components/support/CitizenSupportSection';
+import { EventRequestsView } from '../components/citizen/EventRequestsView';
+import { useEventRequests } from '../context/EventRequestsContext';
 
 const NAV_ITEMS = [
   { id: 'overview', label: 'Overview', icon: LayoutDashboard },
   { id: 'history', label: '30-Day History', icon: History },
   { id: 'alerts', label: 'Alerts & Disputes', icon: AlertTriangle },
   { id: 'limits', label: 'Voluntary Limits', icon: SlidersHorizontal },
+  { id: 'events', label: 'Event Requests', icon: CalendarPlus },
   { id: 'support', label: 'Support & Referrals', icon: HeartHandshake },
   { id: 'notifications', label: 'Notifications', icon: Bell },
   { id: 'privacy', label: 'Privacy', icon: ShieldCheck },
 ];
 
 export default function CitizenPortal() {
+  const { unifiedToken, eventNotifications, markEventNotificationRead } = useEventRequests();
   const [tab, setTab] = useState('overview');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -198,14 +206,30 @@ export default function CitizenPortal() {
     }
   };
 
-  const handleMarkRead = async (id) => {
+  const handleMarkRead = async (note) => {
+    if (note.is_event_notification) {
+      markEventNotificationRead(note.id);
+      return;
+    }
     try {
-      await apiRequest(`/api/citizen/notifications/${id}/read`, { method: 'PATCH' });
-      setNotifications((prev) => prev.map((n) => (n.id === id ? { ...n, is_read: true } : n)));
+      await apiRequest(`/api/citizen/notifications/${note.id}/read`, { method: 'PATCH' });
+      setNotifications((prev) => prev.map((n) => (n.id === note.id ? { ...n, is_read: true } : n)));
     } catch (err) {
       setError(err.message);
     }
   };
+
+  const mergedNotifications = [...eventNotifications, ...notifications];
+
+  const shopkeeperSwitcher = (
+    <Link
+      to="/login"
+      className="mt-2.5 inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-[#E5E3DA] bg-[#FAF9F5] px-3 py-1.5 text-[11px] font-semibold text-charcoal-600 transition hover:bg-[#F3F2EC] hover:text-[#0B3423] dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-sage-300 dark:hover:bg-charcoal-700"
+    >
+      <ArrowLeftRight className="h-3 w-3" />
+      Switch to Shopkeeper Portal
+    </Link>
+  );
 
   const allowanceChart = dashboard
     ? [
@@ -232,12 +256,13 @@ export default function CitizenPortal() {
       title="Citizen Portal"
       subtitle={
         dashboard
-          ? `${dashboard.profile.civitrack_id} · Masked Ref ${dashboard.profile.masked_id_ref} · ${dashboard.profile.zone}`
-          : 'Your personal allowance, 30-day history, disputes & voluntary support'
+          ? `${unifiedToken} · ${dashboard.profile.zone}`
+          : `${unifiedToken} · Your personal allowance, 30-day history & voluntary support`
       }
       navItems={NAV_ITEMS}
       activeTab={tab}
       onTabChange={setTab}
+      footerExtra={shopkeeperSwitcher}
     >
       <div className="space-y-5">
         <ErrorBanner message={error} onRetry={loadAll} />
@@ -399,7 +424,16 @@ export default function CitizenPortal() {
                             className="cursor-pointer transition hover:bg-sage-50/70 dark:hover:bg-charcoal-700/40"
                           >
                             <td className="px-4 py-3 text-xs tabular-nums">
-                              {new Date(txn.occurred_at).toLocaleString()}
+                              {new Date(txn.occurred_at).toLocaleString('en-IN', {
+                                timeZone: 'Asia/Kolkata',
+                                day: '2-digit',
+                                month: 'short',
+                                year: 'numeric',
+                                hour: '2-digit',
+                                minute: '2-digit',
+                                hour12: true,
+                              })}{' '}
+                              <span className="text-[10px] text-charcoal-500 dark:text-sage-300/70">IST</span>
                             </td>
                             <td className="px-4 py-3 font-mono text-xs">{txn.reference_code}</td>
                             <td className="px-4 py-3 text-xs font-medium">{txn.shop_name}</td>
@@ -497,6 +531,35 @@ export default function CitizenPortal() {
                       </div>
                     ))
                   )}
+
+                  {/* Simulated Unusual Pattern Score card (Isolation Forest demo) */}
+                  <div className="civic-card border-[#E5E3DA] p-5 dark:border-charcoal-700">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Activity className="h-4 w-4 text-amber-600 dark:text-amber-400" />
+                        <span className="text-sm font-bold text-[#0B3423] dark:text-cream-50">
+                          Unusual Pattern Score
+                        </span>
+                        <span className="rounded bg-sage-100 px-2 py-0.5 text-[10px] font-semibold text-charcoal-600 dark:bg-charcoal-700 dark:text-sage-200">
+                          Isolation Forest (demo)
+                        </span>
+                      </div>
+                      <StatusBadge value="pending_review" />
+                    </div>
+                    <div className="mt-3 flex items-baseline gap-2">
+                      <span className="text-2xl font-extrabold tracking-tight text-[#0B3423] tabular-nums dark:text-cream-50">
+                        82 / 100
+                      </span>
+                      <span className="rounded-full border border-amber-300 bg-amber-50 px-2.5 py-0.5 text-[11px] font-bold text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
+                        High
+                      </span>
+                    </div>
+                    <ul className="mt-3 space-y-1.5 text-xs text-charcoal-600 dark:text-sage-300">
+                      <li>• Purchase volume is ~2x higher than recent 30-day average</li>
+                      <li>• Visited 3 different areas in one day (usually 1)</li>
+                      <li>• Simulated ML score for human review only — no automatic block applied</li>
+                    </ul>
+                  </div>
                 </div>
 
                 <div className="space-y-5 lg:col-span-5">
@@ -645,6 +708,13 @@ export default function CitizenPortal() {
               </form>
             )}
 
+            {tab === 'events' && (
+              <EventRequestsView
+                currentDailyCap={dashboard.usage.effective_limits.daily_limit_units}
+                onSubmitted={(msg) => setSuccess(msg)}
+              />
+            )}
+
             {tab === 'support' && (
               <CitizenSupportSection
                 supportData={supportData}
@@ -657,10 +727,10 @@ export default function CitizenPortal() {
                 <h2 className="text-lg font-extrabold text-forest-900 dark:text-cream-50">
                   Notifications
                 </h2>
-                {notifications.length === 0 ? (
+                {mergedNotifications.length === 0 ? (
                   <EmptyState title="You're all caught up" />
                 ) : (
-                  notifications.map((n) => (
+                  mergedNotifications.map((n) => (
                     <div
                       key={n.id}
                       className={`civic-card flex flex-wrap items-center justify-between gap-3 p-4 ${
@@ -678,7 +748,7 @@ export default function CitizenPortal() {
                       {!n.is_read && (
                         <button
                           type="button"
-                          onClick={() => handleMarkRead(n.id)}
+                          onClick={() => handleMarkRead(n)}
                           className="btn-secondary px-3 py-1.5 text-xs"
                         >
                           Mark read

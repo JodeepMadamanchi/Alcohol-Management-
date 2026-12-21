@@ -703,19 +703,32 @@ export function CitizenSupportSection({ supportData, onOpenPrivacy }) {
                         </div>
                       )}
                       <div className="rounded-lg bg-sage-50 p-2 font-medium text-forest-800 dark:bg-charcoal-900 dark:text-sage-200">
-                        {res.contact_info}
+                        {String(res.title || '').includes('Digital Self-Limit')
+                          ? 'Open directly below under Optional Wellness Tips'
+                          : res.contact_info}
                       </div>
                     </div>
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={() => openRequestModal(res)}
-                    className="btn-primary mt-4 w-full py-2.5 text-xs"
-                  >
-                    <HeartHandshake className="h-3.5 w-3.5" />
-                    Request Support (Anonymous / Confidential)
-                  </button>
+                  {String(res.title || '').includes('Digital Self-Limit') ? (
+                    <button
+                      type="button"
+                      onClick={() => setSubTab('wellness')}
+                      className="btn-primary mt-4 w-full py-2.5 text-xs"
+                    >
+                      <Sparkles className="h-3.5 w-3.5" />
+                      Open Optional Wellness Tips
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => openRequestModal(res)}
+                      className="btn-primary mt-4 w-full py-2.5 text-xs"
+                    >
+                      <HeartHandshake className="h-3.5 w-3.5" />
+                      Request Support (Anonymous / Confidential)
+                    </button>
+                  )}
                 </div>
               ))}
             </div>

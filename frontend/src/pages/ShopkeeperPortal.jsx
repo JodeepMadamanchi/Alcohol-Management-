@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import {
   ArrowLeftRight,
   CheckCircle2,
+  ClipboardCheck,
   ClipboardList,
   LayoutDashboard,
   ReceiptText,
@@ -21,9 +22,13 @@ import {
   ShopkeeperVerificationLogsView,
 } from '../components/shopkeeper/ShopkeeperSubViews';
 
+import { EventApprovalsView } from '../components/shopkeeper/EventApprovalsView';
+import { useEventRequests } from '../context/EventRequestsContext';
+
 const NAV_ITEMS = [
   { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
   { id: 'verify', label: 'Verify Customer', icon: ScanFace },
+  { id: 'event_approvals', label: 'Event Approvals (Review Demo)', icon: ClipboardCheck },
   { id: 'sales', label: 'Sales & History', icon: ReceiptText },
   { id: 'logs', label: 'Verification Logs', icon: ClipboardList },
   { id: 'privacy', label: 'Privacy & OVSE Status', icon: ShieldCheck },
@@ -33,6 +38,7 @@ const BANNER_TEXT =
   'Simulated hackathon demo data only · Mock Aadhaar App Offline QR (OVSE) & Secure QR verification · Zero biometric or ID data stored';
 
 export default function ShopkeeperPortal() {
+  const { latestApprovedBoost, terminalDateMode, setTerminalDateMode } = useEventRequests();
   const [tab, setTab] = useState('verify');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -90,7 +96,7 @@ export default function ShopkeeperPortal() {
   }, []);
 
   const handleAuthorizeSale = useCallback(
-    async ({ method, units, proxyAlert, altIdType }) => {
+    async ({ method, units, proxyAlert, altIdType, eventDailyCap, eventRefId }) => {
       setAuthorizing(true);
       setError('');
       try {
@@ -101,6 +107,7 @@ export default function ShopkeeperPortal() {
             units,
             proxy_alert: proxyAlert,
             alt_id_type: altIdType,
+            ...(eventDailyCap ? { event_daily_cap: eventDailyCap, event_ref_id: eventRefId } : {}),
           }),
         });
         setOvseState((prev) => ({
@@ -115,6 +122,11 @@ export default function ShopkeeperPortal() {
         if (method === 'Manual-AltID') {
           showToast(
             `Sale ${saleRef} (${Number(units).toFixed(1)} u) logged under Alt ID (Unlinked) · 0 bytes stored.`
+          );
+        } else if (eventDailyCap) {
+          const remaining = Math.max(0, Number(eventDailyCap) - Number(res.quota?.daily_used ?? 0));
+          showToast(
+            `Sale ${saleRef} (${Number(units).toFixed(1)} u) approved under ${eventRefId} · Event cap remaining: ${remaining.toFixed(1)} u of ${Number(eventDailyCap).toFixed(1)} u.`
           );
         } else {
           showToast(
@@ -198,10 +210,17 @@ export default function ShopkeeperPortal() {
               <VerifyCustomerView
                 terminalId={ovseState?.terminal_id || 'TRM-IND-01'}
                 quota={ovseState?.quota}
+                eventBoost={latestApprovedBoost}
+                terminalDateMode={terminalDateMode}
+                onTerminalDateModeChange={setTerminalDateMode}
                 onLogVerification={handleLogVerification}
                 onAuthorizeSale={handleAuthorizeSale}
                 authorizing={authorizing}
               />
+            )}
+
+            {tab === 'event_approvals' && (
+              <EventApprovalsView onDecisionToast={(msg) => showToast(msg)} />
             )}
 
             {tab === 'sales' && (

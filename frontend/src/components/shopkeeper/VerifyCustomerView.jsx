@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { CounterQrSvg } from './CounterQrSvg';
 import { LiveFaceMatchCard } from './LiveFaceMatchCard';
+import { formatDisplayDate, getNextIsoDate } from '../../context/EventRequestsContext';
 
 const SCENARIOS = [
   { id: 'eligible', label: 'Eligible Major (21+)' },
@@ -36,6 +37,9 @@ const ALT_ID_OPTIONS = ['Driving License', 'Voter ID', 'Passport'];
 export function VerifyCustomerView({
   terminalId,
   quota,
+  eventBoost = null,
+  terminalDateMode = 'event_day',
+  onTerminalDateModeChange,
   onLogVerification,
   onAuthorizeSale,
   authorizing,
@@ -63,8 +67,18 @@ export function VerifyCustomerView({
 
   const isAltId = methodTab === 'alt_id';
   const isNoCredential = scenario === 'no_id';
+  const isEventBoostActive = Boolean(!isAltId && eventBoost?.isActive);
+  const isEventBoostExpired = Boolean(!isAltId && eventBoost?.isExpired);
+  const standardDailyCap = Number(quota?.daily_cap ?? 3.5);
+  const dailyUsed = Number(quota?.daily_used ?? 1.0);
+  const effectiveDailyCap = isEventBoostActive
+    ? Number(eventBoost.approvedDailyCap)
+    : standardDailyCap;
   const effectiveDailyRemaining =
-    scenario === 'limit_reached' ? 0.0 : Number(quota?.daily_remaining ?? 0);
+    scenario === 'limit_reached'
+      ? 0.0
+      : Math.max(0, Math.round((effectiveDailyCap - dailyUsed) * 10) / 10);
+  const maxStepUnits = isEventBoostActive ? Math.max(5.0, effectiveDailyRemaining) : 5.0;
 
   const resetTerminal = () => {
     setResetToken((n) => n + 1);
@@ -383,7 +397,7 @@ export function VerifyCustomerView({
   const handleStepUnits = (delta) => {
     setUnitsToIssue((prev) => {
       const next = Math.round((prev + delta) * 10) / 10;
-      return Math.max(0.5, Math.min(5.0, next));
+      return Math.max(0.5, Math.min(maxStepUnits, next));
     });
   };
 
@@ -400,6 +414,8 @@ export function VerifyCustomerView({
       units: unitsToIssue,
       proxyAlert: showProxyCard,
       altIdType: isAltId ? altIdType : null,
+      eventDailyCap: isEventBoostActive ? effectiveDailyCap : null,
+      eventRefId: isEventBoostActive ? eventBoost.refId : null,
     });
     if (ok) {
       resetTerminal();
@@ -485,6 +501,37 @@ export function VerifyCustomerView({
             <span>Simulate Low Lighting / Uncertain Match</span>
           </label>
         </div>
+
+        {/* Demo Terminal Date Toggle (shown ONLY when an approved 1-day event request exists) */}
+        {eventBoost && (
+          <div className="flex w-full flex-wrap items-center gap-2 border-t border-[#E5E3DA] pt-2.5 text-xs dark:border-charcoal-700">
+            <span className="text-[10px] font-bold uppercase tracking-[0.14em] text-charcoal-500 dark:text-sage-300/70">
+              Terminal Date
+            </span>
+            <button
+              type="button"
+              onClick={() => onTerminalDateModeChange?.('event_day')}
+              className={`rounded-full px-3 py-1 text-[11px] font-semibold transition ${
+                terminalDateMode === 'event_day'
+                  ? 'bg-[#0B3423] text-white dark:bg-marigold-400 dark:text-charcoal-950'
+                  : 'border border-[#E5E3DA] bg-[#FAF9F5] text-charcoal-700 hover:bg-[#EFEEE7] dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-sage-200'
+              }`}
+            >
+              {formatDisplayDate(eventBoost.approvedDate)} — Event Day
+            </button>
+            <button
+              type="button"
+              onClick={() => onTerminalDateModeChange?.('next_day')}
+              className={`rounded-full px-3 py-1 text-[11px] font-semibold transition ${
+                terminalDateMode === 'next_day'
+                  ? 'bg-[#0B3423] text-white dark:bg-marigold-400 dark:text-charcoal-950'
+                  : 'border border-[#E5E3DA] bg-[#FAF9F5] text-charcoal-700 hover:bg-[#EFEEE7] dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-sage-200'
+              }`}
+            >
+              {formatDisplayDate(getNextIsoDate(eventBoost.approvedDate))} — Next Day Expired
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Two-Column Workspace Layout */}
@@ -777,6 +824,27 @@ export function VerifyCustomerView({
               </div>
             ) : (
               <>
+                {isEventBoostActive && (
+                  <div className="mt-3 space-y-1 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 dark:border-emerald-900/60 dark:bg-emerald-950/40">
+                    <div className="flex items-center gap-1.5 text-[11px] font-extrabold text-emerald-800 dark:text-emerald-200">
+                      <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                      <span>
+                        1-Day Event Approval Active · Ref: {eventBoost.refId} · Valid{' '}
+                        {formatDisplayDate(eventBoost.approvedDate)} Only
+                      </span>
+                    </div>
+                    <p className="text-[10px] font-medium text-emerald-900/80 dark:text-emerald-200/80">
+                      Verified by Human Reviewer · Event proofs hidden from shopkeeper
+                    </p>
+                  </div>
+                )}
+
+                {isEventBoostExpired && (
+                  <div className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-[#D6D3C8] bg-[#F3F2EC] px-3 py-1 text-[11px] font-semibold text-charcoal-600 dark:border-charcoal-600 dark:bg-charcoal-800 dark:text-sage-300">
+                    Previous 1-day event approval expired · Standard cap active.
+                  </div>
+                )}
+
                 <div className="mt-3 grid grid-cols-3 gap-2.5 tabular-nums">
                   <div
                     className={`rounded-xl border p-3 ${
@@ -804,8 +872,9 @@ export function VerifyCustomerView({
                         effectiveDailyRemaining <= 0 ? 'text-red-700 dark:text-red-300' : 'text-[#C8DBD1]'
                       }`}
                     >
-                      of {quota?.daily_cap ?? 3.5} u cap
-                      {quota?.voluntary_cap_active ? ' (Voluntary)' : ''}
+                      {isEventBoostActive
+                        ? `of ${effectiveDailyCap.toFixed(1)} u Event Cap`
+                        : `of ${standardDailyCap.toFixed(1)} u cap${quota?.voluntary_cap_active ? ' (Voluntary)' : ''}`}
                     </div>
                   </div>
 
@@ -833,11 +902,17 @@ export function VerifyCustomerView({
                     </div>
                   </div>
                 </div>
-                <p className="mt-3 text-[11px] leading-relaxed text-charcoal-500 dark:text-sage-300/75">
-                  Demo policy defaults: 4 / 14 / 45 u. One-way token{' '}
-                  <span className="font-mono font-semibold">{quota?.token || 'CTK-89F2-BLR'}</span>{' '}
-                  keeps Aadhaar App &amp; Printed Secure QR on the same shared quota.
-                </p>
+                {isEventBoostActive ? (
+                  <p className="mt-3 text-[11px] font-medium leading-relaxed text-emerald-900 dark:text-emerald-300">
+                    Permanent personal caps (3.5 / 12 / 45 u) are unchanged — resets automatically tomorrow.
+                  </p>
+                ) : (
+                  <p className="mt-3 text-[11px] leading-relaxed text-charcoal-500 dark:text-sage-300/75">
+                    Demo policy defaults: 4 / 14 / 45 u. One-way token{' '}
+                    <span className="font-mono font-semibold">{quota?.token || 'CTK-89F2-BLR'}</span>{' '}
+                    keeps Aadhaar App &amp; Printed Secure QR on the same shared quota.
+                  </p>
+                )}
               </>
             )}
           </section>
@@ -875,7 +950,7 @@ export function VerifyCustomerView({
                 <button
                   type="button"
                   onClick={() => handleStepUnits(0.5)}
-                  disabled={unitsToIssue >= 5.0}
+                  disabled={unitsToIssue >= maxStepUnits}
                   className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-[#D6D3C8] bg-white text-charcoal-700 transition hover:bg-[#EFEEE7] disabled:opacity-40 dark:border-charcoal-600 dark:bg-charcoal-900 dark:text-cream-100"
                   aria-label="Increase units"
                 >
