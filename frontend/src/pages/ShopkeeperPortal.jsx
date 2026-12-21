@@ -167,7 +167,7 @@ export default function ShopkeeperPortal() {
   return (
     <PortalShell
       title="Shopkeeper Portal"
-      subtitle="Indiranagar Heritage Spirits (Demo) · Indiranagar, Bengaluru"
+      subtitle="Indiranagar Heritage Spirits (Demo) · Indiranagar, Bengaluru, Karnataka · Policy: 21+"
       navItems={NAV_ITEMS}
       activeTab={tab}
       onTabChange={setTab}

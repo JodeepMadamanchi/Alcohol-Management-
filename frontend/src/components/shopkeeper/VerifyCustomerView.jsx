@@ -18,8 +18,8 @@ import { CounterQrSvg } from './CounterQrSvg';
 import { LiveFaceMatchCard } from './LiveFaceMatchCard';
 
 const SCENARIOS = [
-  { id: 'eligible', label: 'Eligible Major' },
-  { id: 'minor', label: 'Minor (Blocked)' },
+  { id: 'eligible', label: 'Eligible Major (21+)' },
+  { id: 'minor', label: 'Minor (Under 21 · Blocked)' },
   { id: 'limit_reached', label: 'Limit Reached' },
   { id: 'mismatch', label: 'Face Mismatch / Spoof' },
   { id: 'no_id', label: 'No Phone & No ID' },
@@ -52,33 +52,26 @@ export function VerifyCustomerView({
 
   // Step 2 state
   const [matchState, setMatchState] = useState('idle'); // 'idle' | 'scanning' | 'match' | 'mismatch' | 'low_light'
+  const [realFrameScanned, setRealFrameScanned] = useState(false);
+  const [resetToken, setResetToken] = useState(0);
 
   // Units stepper
   const [unitsToIssue, setUnitsToIssue] = useState(1.0);
 
   // Track last logged outcome key so we don't duplicate logs for the same run
   const lastLoggedKeyRef = useRef('');
-  const scanTimerRef = useRef(null);
 
   const isAltId = methodTab === 'alt_id';
   const isNoCredential = scenario === 'no_id';
   const effectiveDailyRemaining =
     scenario === 'limit_reached' ? 0.0 : Number(quota?.daily_remaining ?? 0);
 
-  const clearScanTimer = () => {
-    if (scanTimerRef.current) {
-      clearTimeout(scanTimerRef.current);
-      scanTimerRef.current = null;
-    }
-  };
-
-  useEffect(() => () => clearScanTimer(), []);
-
   const resetTerminal = () => {
-    clearScanTimer();
+    setResetToken((n) => n + 1);
     setStep1Done(false);
     setAltIdChecked(false);
     setMatchState('idle');
+    setRealFrameScanned(false);
     setUnitsToIssue(1.0);
     lastLoggedKeyRef.current = '';
   };
@@ -97,17 +90,18 @@ export function VerifyCustomerView({
 
   const handleMethodTabChange = (nextTab) => {
     setMethodTab(nextTab);
-    clearScanTimer();
+    setResetToken((n) => n + 1);
     setStep1Done(false);
     setAltIdChecked(false);
     setMatchState('idle');
+    setRealFrameScanned(false);
     setUnitsToIssue(1.0);
     lastLoggedKeyRef.current = '';
   };
 
-  // Re-evaluate Step 2 result live when the low-light toggle flips after a completed scan
+  // Re-evaluate Step 2 result live when the low-light toggle flips after a REAL completed scan
   useEffect(() => {
-    if (isAltId || !step1Done) return;
+    if (isAltId || !step1Done || !realFrameScanned) return;
     if (matchState === 'match' || matchState === 'low_light') {
       if (simulateLowLight && matchState === 'match') {
         setMatchState('low_light');
@@ -115,7 +109,7 @@ export function VerifyCustomerView({
         setMatchState('match');
       }
     }
-  }, [simulateLowLight, isAltId, step1Done, matchState, scenario]);
+  }, [simulateLowLight, isAltId, step1Done, realFrameScanned, matchState, scenario]);
 
   const logOnce = (key, payload) => {
     if (lastLoggedKeyRef.current === key) return;
@@ -127,6 +121,7 @@ export function VerifyCustomerView({
     if (isNoCredential) return;
     setStep1Done(true);
     setMatchState('idle');
+    setRealFrameScanned(false);
 
     if (scenario === 'minor') {
       const mTag = methodTab === 'app_qr' ? 'OVSE-App' : methodTab === 'print_qr' ? 'OVSE-PrintQR' : 'Manual-AltID';
@@ -156,36 +151,48 @@ export function VerifyCustomerView({
     }
   };
 
-  const handleRunLiveMatch = () => {
-    if (!step1Done || isAltId || isNoCredential || scenario === 'minor') return;
-    clearScanTimer();
-    setMatchState('scanning');
+  const handleInvalidateMatch = () => {
+    setMatchState('idle');
+    setRealFrameScanned(false);
+  };
 
-    scanTimerRef.current = setTimeout(() => {
-      const mTag = methodTab === 'app_qr' ? 'OVSE-App' : 'OVSE-PrintQR';
-      if (scenario === 'mismatch') {
-        setMatchState('mismatch');
-        logOnce(`${scenario}-${methodTab}-mismatch`, {
-          method: mTag,
-          outcome: 'Liveness Fail',
-          note: 'Face mismatch / presentation spoof suspected in RAM; frame purged.',
-        });
-      } else if (simulateLowLight) {
-        setMatchState('low_light');
-        logOnce(`${scenario}-${methodTab}-lowlight`, {
-          method: mTag,
-          outcome: 'Uncertain Retry',
-          note: 'Dim lighting caused low match confidence; retry or switch to backup ID.',
-        });
-      } else {
-        setMatchState('match');
-        logOnce(`${scenario}-${methodTab}-pass`, {
-          method: mTag,
-          outcome: 'Pass',
-          note: 'In-memory 1:1 live face match passed; signed photo & DOB discarded (0 bytes stored).',
-        });
-      }
-    }, 550);
+  const handleStartScan = () => {
+    if (!step1Done || isAltId || isNoCredential || scenario === 'minor') return;
+    setRealFrameScanned(false);
+    setMatchState('scanning');
+  };
+
+  const handleFinishScan = (outcome, meta) => {
+    if (!meta?.hasRealFrame) {
+      setMatchState('idle');
+      setRealFrameScanned(false);
+      return;
+    }
+    const mTag = methodTab === 'app_qr' ? 'OVSE-App' : 'OVSE-PrintQR';
+    setRealFrameScanned(true);
+    setMatchState(outcome);
+    if (outcome === 'mismatch') {
+      logOnce(`${scenario}-${methodTab}-mismatch`, {
+        method: mTag,
+        outcome: 'Liveness Fail',
+        note: 'Face mismatch / presentation spoof suspected in RAM; frame purged.',
+      });
+    } else if (outcome === 'low_light') {
+      const lumaNote = meta?.dimDetected
+        ? `Dim lighting detected on live frame (avg luma ${meta.brightness}/255);`
+        : 'Dim lighting caused low match confidence;';
+      logOnce(`${scenario}-${methodTab}-lowlight`, {
+        method: mTag,
+        outcome: 'Uncertain Retry',
+        note: `${lumaNote} retry or switch to backup ID.`,
+      });
+    } else {
+      logOnce(`${scenario}-${methodTab}-pass`, {
+        method: mTag,
+        outcome: 'Pass',
+        note: 'In-memory 1:1 live face match passed; signed photo & DOB discarded (0 bytes stored).',
+      });
+    }
   };
 
   // --- Derive Verification Result ---
@@ -206,13 +213,13 @@ export function VerifyCustomerView({
     if (scenario === 'minor' && (step1Done || (isAltId && altIdChecked))) {
       return {
         code: 'minor_blocked',
-        pill: 'MINOR · BLOCKED',
+        pill: 'MINOR (UNDER 21) · BLOCKED',
         pillClass: 'border-red-200 bg-red-50 text-red-800 dark:border-red-900/60 dark:bg-red-950/50 dark:text-red-200',
         ageText: 'Under 21',
         tokenText: '—',
         syncText: 'Blocked',
         hideQuota: true,
-        lockReason: 'Locked: Minor (Under 21) — legal sale strictly prohibited',
+        lockReason: 'Locked: Under 21 in Karnataka',
       };
     }
 
@@ -232,9 +239,9 @@ export function VerifyCustomerView({
       if (scenario === 'limit_reached') {
         return {
           code: 'limit_reached',
-          pill: 'MAJOR · QUOTA REACHED',
+          pill: 'MAJOR (21+) · QUOTA REACHED',
           pillClass: 'border-red-200 bg-amber-50 text-red-800 dark:border-red-900/60 dark:bg-amber-950/40 dark:text-red-200',
-          ageText: 'Legal Age Confirmed (21+)',
+          ageText: '21+ Confirmed',
           tokenText: 'Unlinked (Manual)',
           syncText: 'Not Unified (Manual Fallback)',
           hideQuota: false,
@@ -244,9 +251,9 @@ export function VerifyCustomerView({
       if (unitsToIssue > 1.0 + 1e-6) {
         return {
           code: 'eligible_alt_id',
-          pill: 'MAJOR · ALT ID (UNLINKED)',
+          pill: 'MAJOR (21+) · ALT ID (UNLINKED)',
           pillClass: 'border-amber-300 bg-amber-50 text-emerald-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200',
-          ageText: 'Legal Age Confirmed (21+)',
+          ageText: '21+ Confirmed',
           tokenText: 'Unlinked (Manual)',
           syncText: 'Not Unified (Manual Fallback)',
           hideQuota: false,
@@ -255,9 +262,9 @@ export function VerifyCustomerView({
       }
       return {
         code: 'eligible_alt_id',
-        pill: 'MAJOR · ALT ID (UNLINKED)',
+        pill: 'MAJOR (21+) · ALT ID (UNLINKED)',
         pillClass: 'border-amber-300 bg-amber-50 text-emerald-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200',
-        ageText: 'Legal Age Confirmed (21+)',
+        ageText: '21+ Confirmed',
         tokenText: 'Unlinked (Manual)',
         syncText: 'Not Unified (Manual Fallback)',
         hideQuota: false,
@@ -282,16 +289,16 @@ export function VerifyCustomerView({
       };
     }
 
-    if (matchState === 'idle' || matchState === 'scanning') {
+    if (matchState === 'idle' || matchState === 'scanning' || !realFrameScanned) {
       return {
         code: 'pending_face',
         pill: 'AWAITING FACE MATCH',
         pillClass: 'border-[#E5E3DA] bg-[#F3F2EC] text-charcoal-700 dark:border-charcoal-600 dark:bg-charcoal-800 dark:text-sage-200',
-        ageText: 'Legal Age Confirmed (21+)',
+        ageText: '21+ Confirmed',
         tokenText: quota?.token || 'CTK-89F2-BLR',
         syncText: 'Unified ✓',
         hideQuota: true,
-        lockReason: 'Locked: Run Step 2 in-memory live face match to authorize',
+        lockReason: 'Locked: Capture a live camera frame or upload a selfie and run Step 2 match',
       };
     }
 
@@ -325,9 +332,9 @@ export function VerifyCustomerView({
     if (effectiveDailyRemaining <= 0.0) {
       return {
         code: 'limit_reached',
-        pill: 'MAJOR · QUOTA REACHED',
+        pill: 'MAJOR (21+) · QUOTA REACHED',
         pillClass: 'border-red-200 bg-amber-50 text-red-800 dark:border-red-900/60 dark:bg-amber-950/40 dark:text-red-200',
-        ageText: 'Legal Age Confirmed (21+)',
+        ageText: '21+ Confirmed',
         tokenText: quota?.token || 'CTK-89F2-BLR',
         syncText: 'Unified ✓',
         hideQuota: false,
@@ -338,9 +345,9 @@ export function VerifyCustomerView({
     if (unitsToIssue > effectiveDailyRemaining + 1e-6) {
       return {
         code: 'eligible',
-        pill: 'MAJOR · ELIGIBLE',
+        pill: 'MAJOR (21+) · ELIGIBLE',
         pillClass: 'border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-900/60 dark:bg-emerald-950/50 dark:text-emerald-200',
-        ageText: 'Legal Age Confirmed (21+)',
+        ageText: '21+ Confirmed',
         tokenText: quota?.token || 'CTK-89F2-BLR',
         syncText: 'Unified ✓',
         hideQuota: false,
@@ -350,9 +357,9 @@ export function VerifyCustomerView({
 
     return {
       code: 'eligible',
-      pill: 'MAJOR · ELIGIBLE',
+      pill: 'MAJOR (21+) · ELIGIBLE',
       pillClass: 'border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-900/60 dark:bg-emerald-950/50 dark:text-emerald-200',
-      ageText: 'Legal Age Confirmed (21+)',
+      ageText: '21+ Confirmed',
       tokenText: quota?.token || 'CTK-89F2-BLR',
       syncText: 'Unified ✓',
       hideQuota: false,
@@ -407,7 +414,10 @@ export function VerifyCustomerView({
           Verify Customer
         </h2>
         <p className="mt-0.5 text-xs text-charcoal-600 dark:text-sage-300 sm:text-sm">
-          Verify legal age offline with zero server storage of photos or ID numbers. Supports Aadhaar App QR and no-phone backups.
+          Verify legal age (21+) offline with zero server storage of photos or ID numbers. Supports Aadhaar App QR and no-phone backups.
+        </p>
+        <p className="mt-1 text-[11px] font-medium text-charcoal-500 dark:text-sage-300/75">
+          Karnataka Excise Rule · Minimum Legal Age: 21+ (Rule 10(1)(e), Licence Rules 1967) · Illustrative hackathon demo.
         </p>
       </div>
 
@@ -655,8 +665,12 @@ export function VerifyCustomerView({
             methodTab={methodTab}
             step1Complete={step1Done}
             scenario={scenario}
+            simulateLowLight={simulateLowLight}
             matchState={matchState}
-            onRunMatch={handleRunLiveMatch}
+            resetToken={resetToken}
+            onStartScan={handleStartScan}
+            onFinishScan={handleFinishScan}
+            onInvalidateMatch={handleInvalidateMatch}
             onReset={resetTerminal}
           />
         </div>

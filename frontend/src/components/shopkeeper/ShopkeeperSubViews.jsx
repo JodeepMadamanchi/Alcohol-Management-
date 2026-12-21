@@ -411,24 +411,24 @@ export function ShopkeeperVerificationLogsView({ logs = [] }) {
 export function ShopkeeperPrivacyStatusView({ counters }) {
   const cards = [
     {
-      title: '1. Zero-Storage Offline Verification',
-      icon: ShieldCheck,
-      body: 'Both the Aadhaar App Offline VC and Printed Card Secure QR are verified locally using digital signatures. Only Age Status (21+ / Under 21) and a temporary signed photo enter volatile RAM — and are purged immediately after the 1:1 live check.',
-    },
-    {
-      title: '2. Unified One-Way Salted Hash Token',
-      icon: Link2,
-      body: 'In RAM, both the Aadhaar App credential and the Printed Card Secure QR resolve through a one-way salted hash into the same anonymous quota token (e.g., CTK-89F2-BLR). Switching between phone and card never doubles daily, weekly, or monthly limits.',
-    },
-    {
-      title: '3. Physical Alt-ID Fallback & Non-Unified Quota Trade-off',
-      icon: IdCard,
-      body: 'When a customer lacks both a phone and a Secure QR card, clerks may visually inspect an original Driving License, Voter ID, or Passport to confirm 21+ status. Because un-scanned physical IDs cannot produce a unified token, cross-shop quotas cannot sync automatically — so these sales are logged separately as Alt ID (Unlinked) for audit transparency.',
-    },
-    {
-      title: '4. Optional Future Government / Excise Terminal Mode',
+      title: '1. Karnataka 21+ Policy Enforcement',
       icon: Landmark,
-      body: 'If operated directly by a licensed state excise authority, an optional future mode could run a dedicated 1:1 verification terminal for no-phone customers without storing photos or raw ID numbers on merchant hardware.',
+      body: 'This outlet terminal is locked to Karnataka Excise Rule 10(1)(e), Licence Rules 1967 — minimum legal age 21+ (illustrative hackathon demo). Under-21 credentials are blocked immediately before Step 2 or quota lookup.',
+    },
+    {
+      title: '2. Zero-Storage Offline Verification',
+      icon: ShieldCheck,
+      body: 'Both the Aadhaar App Offline VC and Printed Card Secure QR are verified locally using digital signatures. Only Age Status (21+ / Under 21) and a temporary signed photo enter volatile RAM — and image & canvas buffers are wiped immediately after the 1:1 live check.',
+    },
+    {
+      title: '3. Unified One-Way Salted Hash Token',
+      icon: Link2,
+      body: 'In RAM, both the Aadhaar App credential and the Printed Card Secure QR resolve through a one-way salted hash into the same anonymous quota token (CTK-89F2-BLR). Switching between phone and card never doubles daily, weekly, or monthly limits.',
+    },
+    {
+      title: '4. Alt-ID Fallback & Non-Unified Quota Trade-off',
+      icon: IdCard,
+      body: 'When a customer lacks both a phone and a Secure QR card, clerks may visually inspect an original Driving License, Voter ID, or Passport to confirm 21+ status. Because un-scanned physical IDs cannot produce a unified token, cross-shop quotas cannot sync automatically — sales are logged separately as Alt ID (Unlinked) for audit transparency.',
     },
   ];
 
