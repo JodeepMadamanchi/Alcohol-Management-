@@ -1,0 +1,7 @@
+{
+  "name": "CiviTrack",
+  "description": "Responsible Alcohol Regulation & Smart Tracking with Karnataka 21+ zero-storage offline age and quota verification.",
+  "requestFramePermissions": [
+    "camera"
+  ]
+}
