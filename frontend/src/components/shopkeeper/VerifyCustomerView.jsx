@@ -22,7 +22,7 @@ import {
 import { CounterQrSvg } from './CounterQrSvg';
 import { LiveFaceMatchCard } from './LiveFaceMatchCard';
 import { formatDisplayDate, getNextIsoDate } from '../../context/EventRequestsContext';
-import { useLanguage } from '../../i18n';
+import { translatePackText, useLanguage } from '../../i18n';
 import {
   formatMl,
   formatMlRaw,
@@ -86,8 +86,48 @@ export function VerifyCustomerView({
   onDismissSyncBanner,
   onSyncNow,
 }) {
-  const { lang, t } = useLanguage();
+  const { lang, t, tr } = useLanguage();
   const volumeTooltip = lang === 'kn' ? VOLUME_TOOLTIP_KN : VOLUME_TOOLTIP_EN;
+  const scenarioLabel = (id) => {
+    switch (id) {
+      case 'eligible':
+        return tr('Eligible Major (21+)', 'ಅರ್ಹ ವಯಸ್ಕ (21+)');
+      case 'minor':
+        return tr('Minor (Under 21 · Blocked)', 'ಅಪ್ರಾಪ್ತ (21 ಕ್ಕಿಂತ ಕಡಿಮೆ · ನಿರ್ಬಂಧಿತ)');
+      case 'limit_reached':
+        return tr('Limit Reached', 'ಮಿತಿ ತಲುಪಿದೆ');
+      case 'mismatch':
+        return tr('Face Mismatch / Spoof', 'ಮುಖ ಹೊಂದಿಕೆಯಾಗಿಲ್ಲ / ಸ್ಪೂಫ್');
+      case 'no_id':
+        return tr('No Phone & No ID', 'ಫೋನ್ ಮತ್ತು ID ಇಲ್ಲ');
+      default:
+        return id;
+    }
+  };
+  const methodTabLabel = (id) => {
+    switch (id) {
+      case 'app_qr':
+        return tr('Aadhaar App QR', 'ಆಧಾರ್ ಆಪ್ QR');
+      case 'print_qr':
+        return tr('Printed Card Secure QR', 'ಪ್ರಿಂಟ್ ಕಾರ್ಡ್ ಸೆಕ್ಯೂರ್ QR');
+      case 'alt_id':
+        return tr('Physical Alt ID', 'ಭೌತಿಕ ಪರ್ಯಾಯ ID');
+      default:
+        return id;
+    }
+  };
+  const altIdLabel = (opt) => {
+    switch (opt) {
+      case 'Driving License':
+        return tr('Driving License', 'ಚಾಲನಾ ಪರವಾನಗಿ');
+      case 'Voter ID':
+        return tr('Voter ID', 'ಮತದಾರರ ಗುರುತಿನ ಚೀಟಿ');
+      case 'Passport':
+        return tr('Passport', 'ಪಾಸ್‌ಪೋರ್ಟ್');
+      default:
+        return opt;
+    }
+  };
 
   const [scenario, setScenario] = useState('eligible');
   const [methodTab, setMethodTab] = useState('app_qr');
@@ -165,8 +205,8 @@ export function VerifyCustomerView({
   const parsedCustomMl = usingCustom ? Math.max(0, Math.round(Number(customSpiritsMl) || 0)) : 0;
   const selectedEqMl = usingCustom ? parsedCustomMl : selectedPack.eqMl;
   const selectedPackLabel = usingCustom
-    ? `${parsedCustomMl} ml Spirits (Custom)`
-    : formatPackSummary(selectedPack);
+    ? tr(`${parsedCustomMl} ml Spirits (Custom)`, `${parsedCustomMl} ml ಸ್ಪಿರಿಟ್ಸ್ (ಕಸ್ಟಮ್)`)
+    : formatPackSummary(selectedPack, lang);
   const selectedUnitsInternal = mlToUnits(selectedEqMl);
 
   const effectiveLimitForPacksMl = isAltId ? ALT_ID_MAX_ML : maxBuyableNowMl;
@@ -308,39 +348,42 @@ export function VerifyCustomerView({
     if (isNoCredential) {
       return {
         code: 'unverified_blocked',
-        pill: 'UNVERIFIED · BLOCKED',
+        pill: tr('UNVERIFIED · BLOCKED', 'ಪರಿಶೀಲಿಸಿಲ್ಲ · ನಿರ್ಬಂಧಿಸಲಾಗಿದೆ'),
         pillClass: 'border-red-200 bg-red-50 text-red-800 dark:border-red-900/60 dark:bg-red-950/50 dark:text-red-200',
-        ageText: 'Not Verified',
+        ageText: tr('Not Verified', 'ಪರಿಶೀಲಿಸಿಲ್ಲ'),
         tokenText: '—',
-        syncText: 'Unavailable',
+        syncText: tr('Unavailable', 'ಲಭ್ಯವಿಲ್ಲ'),
         hideQuota: true,
-        lockReason: 'Locked: No phone & no valid physical ID',
+        lockReason: tr('Locked: No phone & no valid physical ID', 'ಲಾಕ್ ಆಗಿದೆ: ಫೋನ್ ಮತ್ತು ಮಾನ್ಯ ಭೌತಿಕ ID ಇಲ್ಲ'),
       };
     }
 
     if (scenario === 'minor' && (step1Done || (isAltId && altIdChecked))) {
       return {
         code: 'minor_blocked',
-        pill: 'MINOR (UNDER 21) · BLOCKED',
+        pill: tr('MINOR (UNDER 21) · BLOCKED', 'ಅಪ್ರಾಪ್ತ (21 ಕ್ಕಿಂತ ಕಡಿಮೆ) · ನಿರ್ಬಂಧಿಸಲಾಗಿದೆ'),
         pillClass: 'border-red-200 bg-red-50 text-red-800 dark:border-red-900/60 dark:bg-red-950/50 dark:text-red-200',
-        ageText: 'Under 21',
+        ageText: tr('Under 21', '21 ಕ್ಕಿಂತ ಕಡಿಮೆ'),
         tokenText: '—',
-        syncText: 'Blocked',
+        syncText: tr('Blocked', 'ನಿರ್ಬಂಧಿಸಲಾಗಿದೆ'),
         hideQuota: true,
-        lockReason: 'Locked: Under 21 in Karnataka',
+        lockReason: tr('Locked: Under 21 in Karnataka', 'ಲಾಕ್ ಆಗಿದೆ: ಕರ್ನಾಟಕದಲ್ಲಿ 21 ಕ್ಕಿಂತ ಕಡಿಮೆ ವಯಸ್ಸು'),
       };
     }
 
     if (isOfflineBeforeMatch) {
       return {
         code: 'offline_locked',
-        pill: 'OFFLINE · VERIFICATION PAUSED',
+        pill: tr('OFFLINE · VERIFICATION PAUSED', 'ಆಫ್‌ಲೈನ್ · ಪರಿಶೀಲನೆ ವಿರಾಮದಲ್ಲಿದೆ'),
         pillClass: 'border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200',
-        ageText: 'Pending Internet',
+        ageText: tr('Pending Internet', 'ಇಂಟರ್ನೆಟ್‌ಗಾಗಿ ಕಾಯುತ್ತಿದೆ'),
         tokenText: '—',
-        syncText: 'Offline',
+        syncText: tr('Offline', 'ಆಫ್‌ಲೈನ್'),
         hideQuota: true,
-        lockReason: 'Locked: Internet required to verify new customers and prevent double-buying',
+        lockReason: tr(
+          'Locked: Internet required to verify new customers and prevent double-buying',
+          'ಲಾಕ್ ಆಗಿದೆ: ಹೊಸ ಗ್ರಾಹಕರನ್ನು ಪರಿಶೀಲಿಸಲು ಮತ್ತು ಡಬಲ್ ಖರೀದಿ ತಡೆಯಲು ಇಂಟರ್ನೆಟ್ ಅಗತ್ಯ'
+        ),
       };
     }
 
@@ -348,58 +391,64 @@ export function VerifyCustomerView({
       if (!altIdChecked) {
         return {
           code: 'pending',
-          pill: 'AWAITING VISUAL CHECK',
+          pill: tr('AWAITING VISUAL CHECK', 'ದೃಶ್ಯ ಪರಿಶೀಲನೆಗೆ ಕಾಯುತ್ತಿದೆ'),
           pillClass: 'border-[#E5E3DA] bg-[#F3F2EC] text-charcoal-700 dark:border-charcoal-600 dark:bg-charcoal-800 dark:text-sage-200',
-          ageText: 'Not Verified',
-          tokenText: 'Unlinked (Manual)',
-          syncText: 'Not Unified (Manual Fallback)',
+          ageText: tr('Not Verified', 'ಪರಿಶೀಲಿಸಿಲ್ಲ'),
+          tokenText: tr('Unlinked (Manual)', 'ಜೋಡಣೆ ಇಲ್ಲ (ಹಸ್ತಚಾಲಿತ)'),
+          syncText: tr('Not Unified (Manual Fallback)', 'ಏಕೀಕೃತವಲ್ಲ (ಹಸ್ತಚಾಲಿತ ಪರ್ಯಾಯ)'),
           hideQuota: false,
-          lockReason: 'Locked: Confirm visual age check on physical Alt ID in Step 1',
+          lockReason: tr(
+            'Locked: Confirm visual age check on physical Alt ID in Step 1',
+            'ಲಾಕ್ ಆಗಿದೆ: ಹಂತ 1 ರಲ್ಲಿ ಭೌತಿಕ ಪರ್ಯಾಯ ID ಯ ದೃಶ್ಯ ವಯಸ್ಸಿನ ಪರಿಶೀಲನೆ ದೃಢೀಕರಿಸಿ'
+          ),
         };
       }
       if (scenario === 'limit_reached') {
         return {
           code: 'limit_reached',
-          pill: 'MAJOR (21+) · QUOTA REACHED',
+          pill: tr('MAJOR (21+) · QUOTA REACHED', 'ವಯಸ್ಕ (21+) · ಮಿತಿ ತಲುಪಿದೆ'),
           pillClass: 'border-red-200 bg-amber-50 text-red-800 dark:border-red-900/60 dark:bg-amber-950/40 dark:text-red-200',
-          ageText: '21+ Confirmed',
-          tokenText: 'Unlinked (Manual)',
-          syncText: 'Not Unified (Manual Fallback)',
+          ageText: tr('21+ Confirmed', '21+ ದೃಢೀಕರಿಸಲಾಗಿದೆ'),
+          tokenText: tr('Unlinked (Manual)', 'ಜೋಡಣೆ ಇಲ್ಲ (ಹಸ್ತಚಾಲಿತ)'),
+          syncText: tr('Not Unified (Manual Fallback)', 'ಏಕೀಕೃತವಲ್ಲ (ಹಸ್ತಚಾಲಿತ ಪರ್ಯಾಯ)'),
           hideQuota: false,
-          lockReason: 'Locked: Demo limit reached scenario active',
+          lockReason: tr('Locked: Demo limit reached scenario active', 'ಲಾಕ್ ಆಗಿದೆ: ಮಿತಿ ತಲುಪಿದೆ ಡೆಮೊ ಸನ್ನಿವೇಶ ಸಕ್ರಿಯವಾಗಿದೆ'),
         };
       }
       if (selectedEqMl <= 0) {
         return {
           code: 'eligible_alt_id',
-          pill: 'MAJOR (21+) · ALT ID (UNLINKED)',
+          pill: tr('MAJOR (21+) · ALT ID (UNLINKED)', 'ವಯಸ್ಕ (21+) · ಪರ್ಯಾಯ ID (ಜೋಡಣೆ ಇಲ್ಲ)'),
           pillClass: 'border-amber-300 bg-amber-50 text-emerald-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200',
-          ageText: '21+ Confirmed',
-          tokenText: 'Unlinked (Manual)',
-          syncText: 'Not Unified (Manual Fallback)',
+          ageText: tr('21+ Confirmed', '21+ ದೃಢೀಕರಿಸಲಾಗಿದೆ'),
+          tokenText: tr('Unlinked (Manual)', 'ಜೋಡಣೆ ಇಲ್ಲ (ಹಸ್ತಚಾಲಿತ)'),
+          syncText: tr('Not Unified (Manual Fallback)', 'ಏಕೀಕೃತವಲ್ಲ (ಹಸ್ತಚಾಲಿತ ಪರ್ಯಾಯ)'),
           hideQuota: false,
-          lockReason: 'Locked: Select a pack or enter valid ml',
+          lockReason: tr('Locked: Select a pack or enter valid ml', 'ಲಾಕ್ ಆಗಿದೆ: ಪ್ಯಾಕ್ ಆಯ್ಕೆ ಮಾಡಿ ಅಥವಾ ಮಾನ್ಯ ml ನಮೂದಿಸಿ'),
         };
       }
       if (selectedEqMl > ALT_ID_MAX_ML) {
         return {
           code: 'eligible_alt_id',
-          pill: 'MAJOR (21+) · ALT ID (UNLINKED)',
+          pill: tr('MAJOR (21+) · ALT ID (UNLINKED)', 'ವಯಸ್ಕ (21+) · ಪರ್ಯಾಯ ID (ಜೋಡಣೆ ಇಲ್ಲ)'),
           pillClass: 'border-amber-300 bg-amber-50 text-emerald-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200',
-          ageText: '21+ Confirmed',
-          tokenText: 'Unlinked (Manual)',
-          syncText: 'Not Unified (Manual Fallback)',
+          ageText: tr('21+ Confirmed', '21+ ದೃಢೀಕರಿಸಲಾಗಿದೆ'),
+          tokenText: tr('Unlinked (Manual)', 'ಜೋಡಣೆ ಇಲ್ಲ (ಹಸ್ತಚಾಲಿತ)'),
+          syncText: tr('Not Unified (Manual Fallback)', 'ಏಕೀಕೃತವಲ್ಲ (ಹಸ್ತಚಾಲಿತ ಪರ್ಯಾಯ)'),
           hideQuota: false,
-          lockReason: `Locked: Manual Alt-ID fallback demo is capped at ${ALT_ID_MAX_ML} ml eq. max`,
+          lockReason: tr(
+            `Locked: Manual Alt-ID fallback demo is capped at ${ALT_ID_MAX_ML} ml eq. max`,
+            `ಲಾಕ್ ಆಗಿದೆ: ಹಸ್ತಚಾಲಿತ ಪರ್ಯಾಯ ID ಡೆಮೊ ಗರಿಷ್ಠ ${ALT_ID_MAX_ML} ml ಸಮಾನಕ್ಕೆ ಸೀಮಿತವಾಗಿದೆ`
+          ),
         };
       }
       return {
         code: 'eligible_alt_id',
-        pill: 'MAJOR (21+) · ALT ID (UNLINKED)',
+        pill: tr('MAJOR (21+) · ALT ID (UNLINKED)', 'ವಯಸ್ಕ (21+) · ಪರ್ಯಾಯ ID (ಜೋಡಣೆ ಇಲ್ಲ)'),
         pillClass: 'border-amber-300 bg-amber-50 text-emerald-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200',
-        ageText: '21+ Confirmed',
-        tokenText: 'Unlinked (Manual)',
-        syncText: 'Not Unified (Manual Fallback)',
+        ageText: tr('21+ Confirmed', '21+ ದೃಢೀಕರಿಸಲಾಗಿದೆ'),
+        tokenText: tr('Unlinked (Manual)', 'ಜೋಡಣೆ ಇಲ್ಲ (ಹಸ್ತಚಾಲಿತ)'),
+        syncText: tr('Not Unified (Manual Fallback)', 'ಏಕೀಕೃತವಲ್ಲ (ಹಸ್ತಚಾಲಿತ ಪರ್ಯಾಯ)'),
         hideQuota: false,
         lockReason: null,
       };
@@ -409,55 +458,64 @@ export function VerifyCustomerView({
     if (!step1Done) {
       return {
         code: 'pending',
-        pill: 'AWAITING CREDENTIAL',
+        pill: tr('AWAITING CREDENTIAL', 'ಗುರುತಿನ ದಾಖಲೆಗಾಗಿ ಕಾಯುತ್ತಿದೆ'),
         pillClass: 'border-[#E5E3DA] bg-[#F3F2EC] text-charcoal-700 dark:border-charcoal-600 dark:bg-charcoal-800 dark:text-sage-200',
-        ageText: 'Not Verified',
+        ageText: tr('Not Verified', 'ಪರಿಶೀಲಿಸಿಲ್ಲ'),
         tokenText: '—',
-        syncText: 'Pending Step 1',
+        syncText: tr('Pending Step 1', 'ಹಂತ 1 ಬಾಕಿ ಇದೆ'),
         hideQuota: true,
         lockReason:
           methodTab === 'app_qr'
-            ? 'Locked: Complete Step 1 (Simulate Customer Approve) first'
-            : 'Locked: Complete Step 1 (Simulate Card QR Scan) first',
+            ? tr('Locked: Complete Step 1 (Simulate Customer Approve) first', 'ಲಾಕ್ ಆಗಿದೆ: ಮೊದಲು ಹಂತ 1 (ಗ್ರಾಹಕರ ಅನುಮೋದನೆ) ಪೂರ್ಣಗೊಳಿಸಿ')
+            : tr('Locked: Complete Step 1 (Simulate Card QR Scan) first', 'ಲಾಕ್ ಆಗಿದೆ: ಮೊದಲು ಹಂತ 1 (ಕಾರ್ಡ್ QR ಸ್ಕ್ಯಾನ್) ಪೂರ್ಣಗೊಳಿಸಿ'),
       };
     }
 
     if (matchState === 'idle' || matchState === 'scanning' || !realFrameScanned) {
       return {
         code: 'pending_face',
-        pill: 'AWAITING FACE MATCH',
+        pill: tr('AWAITING FACE MATCH', 'ಮುಖ ಹೊಂದಾಣಿಕೆಗೆ ಕಾಯುತ್ತಿದೆ'),
         pillClass: 'border-[#E5E3DA] bg-[#F3F2EC] text-charcoal-700 dark:border-charcoal-600 dark:bg-charcoal-800 dark:text-sage-200',
-        ageText: '21+ Confirmed',
+        ageText: tr('21+ Confirmed', '21+ ದೃಢೀಕರಿಸಲಾಗಿದೆ'),
         tokenText: quota?.token || 'CTK-89F2-BLR',
-        syncText: 'Unified ✓',
+        syncText: tr('Unified ✓', 'ಏಕೀಕೃತ ✓'),
         hideQuota: true,
-        lockReason: 'Locked: Capture a live camera frame or upload a selfie and run Step 2 match',
+        lockReason: tr(
+          'Locked: Capture a live camera frame or upload a selfie and run Step 2 match',
+          'ಲಾಕ್ ಆಗಿದೆ: ಲೈವ್ ಕ್ಯಾಮೆರಾ ಫ್ರೇಮ್ ಸೆರೆಹಿಡಿಯಿರಿ ಅಥವಾ ಸೆಲ್ಫಿ ಅಪ್‌ಲೋಡ್ ಮಾಡಿ ಹಂತ 2 ಹೊಂದಾಣಿಕೆ ನಡೆಸಿ'
+        ),
       };
     }
 
     if (matchState === 'mismatch') {
       return {
         code: 'mismatch',
-        pill: 'PROXY / MISMATCH · BLOCKED',
+        pill: tr('PROXY / MISMATCH · BLOCKED', 'ಪ್ರಾಕ್ಸಿ / ಹೊಂದಿಕೆಯಾಗಿಲ್ಲ · ನಿರ್ಬಂಧಿಸಲಾಗಿದೆ'),
         pillClass: 'border-red-200 bg-red-50 text-red-800 dark:border-red-900/60 dark:bg-red-950/50 dark:text-red-200',
-        ageText: 'Not Verified',
+        ageText: tr('Not Verified', 'ಪರಿಶೀಲಿಸಿಲ್ಲ'),
         tokenText: '—',
-        syncText: 'Blocked',
+        syncText: tr('Blocked', 'ನಿರ್ಬಂಧಿಸಲಾಗಿದೆ'),
         hideQuota: true,
-        lockReason: 'Locked: Face match failed — no manual override permitted',
+        lockReason: tr(
+          'Locked: Face match failed — no manual override permitted',
+          'ಲಾಕ್ ಆಗಿದೆ: ಮುಖ ಹೊಂದಾಣಿಕೆ ವಿಫಲವಾಗಿದೆ — ಹಸ್ತಚಾಲಿತ ಅನುಮೋದನೆಗೆ ಅವಕಾಶವಿಲ್ಲ'
+        ),
       };
     }
 
     if (matchState === 'low_light') {
       return {
         code: 'low_light',
-        pill: 'RETRY REQUIRED · DO NOT GUESS',
+        pill: tr('RETRY REQUIRED · DO NOT GUESS', 'ಮರುಪ್ರಯತ್ನ ಅಗತ್ಯ · ಊಹಿಸಬೇಡಿ'),
         pillClass: 'border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200',
-        ageText: 'Not Verified',
+        ageText: tr('Not Verified', 'ಪರಿಶೀಲಿಸಿಲ್ಲ'),
         tokenText: '—',
-        syncText: 'Pending Retry',
+        syncText: tr('Pending Retry', 'ಮರುಪ್ರಯತ್ನ ಬಾಕಿ'),
         hideQuota: true,
-        lockReason: 'Locked: Low lighting — retry or switch to backup ID',
+        lockReason: tr(
+          'Locked: Low lighting — retry or switch to backup ID',
+          'ಲಾಕ್ ಆಗಿದೆ: ಮಂದ ಬೆಳಕು — ಮರುಪ್ರಯತ್ನಿಸಿ ಅಥವಾ ಬ್ಯಾಕಪ್ ID ಗೆ ಬದಲಾಯಿಸಿ'
+        ),
       };
     }
 
@@ -465,51 +523,57 @@ export function VerifyCustomerView({
     if (effectiveDailyRemainingMl <= 0) {
       return {
         code: 'limit_reached',
-        pill: 'MAJOR (21+) · QUOTA REACHED',
+        pill: tr('MAJOR (21+) · QUOTA REACHED', 'ವಯಸ್ಕ (21+) · ಮಿತಿ ತಲುಪಿದೆ'),
         pillClass: 'border-red-200 bg-amber-50 text-red-800 dark:border-red-900/60 dark:bg-amber-950/40 dark:text-red-200',
-        ageText: '21+ Confirmed',
+        ageText: tr('21+ Confirmed', '21+ ದೃಢೀಕರಿಸಲಾಗಿದೆ'),
         tokenText: quota?.token || 'CTK-89F2-BLR',
-        syncText: isOfflineAfterMatch ? 'Offline (Queued)' : 'Unified ✓',
+        syncText: isOfflineAfterMatch ? tr('Offline (Queued)', 'ಆಫ್‌ಲೈನ್ (ಕ್ಯೂನಲ್ಲಿದೆ)') : tr('Unified ✓', 'ಏಕೀಕೃತ ✓'),
         hideQuota: false,
-        lockReason: 'Locked: Daily quota reached (0 ml remaining)',
+        lockReason: tr('Locked: Daily quota reached (0 ml remaining)', 'ಲಾಕ್ ಆಗಿದೆ: ದೈನಂದಿನ ಮಿತಿ ತಲುಪಿದೆ (0 ml ಉಳಿದಿದೆ)'),
       };
     }
 
     if (selectedEqMl <= 0) {
       return {
         code: 'eligible',
-        pill: 'MAJOR (21+) · ELIGIBLE',
+        pill: tr('MAJOR (21+) · ELIGIBLE', 'ವಯಸ್ಕ (21+) · ಅರ್ಹ'),
         pillClass: 'border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-900/60 dark:bg-emerald-950/50 dark:text-emerald-200',
-        ageText: '21+ Confirmed',
+        ageText: tr('21+ Confirmed', '21+ ದೃಢೀಕರಿಸಲಾಗಿದೆ'),
         tokenText: quota?.token || 'CTK-89F2-BLR',
-        syncText: isOfflineAfterMatch ? 'Offline (Queued)' : 'Unified ✓',
+        syncText: isOfflineAfterMatch ? tr('Offline (Queued)', 'ಆಫ್‌ಲೈನ್ (ಕ್ಯೂನಲ್ಲಿದೆ)') : tr('Unified ✓', 'ಏಕೀಕೃತ ✓'),
         hideQuota: false,
-        lockReason: 'Locked: Select a bottle/pack or enter valid ml',
+        lockReason: tr('Locked: Select a bottle/pack or enter valid ml', 'ಲಾಕ್ ಆಗಿದೆ: ಬಾಟಲಿ/ಪ್ಯಾಕ್ ಆಯ್ಕೆ ಮಾಡಿ ಅಥವಾ ಮಾನ್ಯ ml ನಮೂದಿಸಿ'),
       };
     }
 
     if (selectedEqMl > maxBuyableNowMl) {
       return {
         code: 'eligible',
-        pill: 'MAJOR (21+) · ELIGIBLE',
+        pill: tr('MAJOR (21+) · ELIGIBLE', 'ವಯಸ್ಕ (21+) · ಅರ್ಹ'),
         pillClass: 'border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-900/60 dark:bg-emerald-950/50 dark:text-emerald-200',
-        ageText: '21+ Confirmed',
+        ageText: tr('21+ Confirmed', '21+ ದೃಢೀಕರಿಸಲಾಗಿದೆ'),
         tokenText: quota?.token || 'CTK-89F2-BLR',
-        syncText: isOfflineAfterMatch ? 'Offline (Queued)' : 'Unified ✓',
+        syncText: isOfflineAfterMatch ? tr('Offline (Queued)', 'ಆಫ್‌ಲೈನ್ (ಕ್ಯೂನಲ್ಲಿದೆ)') : tr('Unified ✓', 'ಏಕೀಕೃತ ✓'),
         hideQuota: false,
         lockReason: limitedByWeekly
-          ? `Locked: Selected ${formatMlRaw(selectedEqMl)} exceeds weekly cap remaining (${formatMlRaw(weeklyRemainingMl)})`
-          : `Locked: Selected ${formatMlRaw(selectedEqMl)} exceeds max buyable now (${formatMlRaw(maxBuyableNowMl)})`,
+          ? tr(
+              `Locked: Selected ${formatMlRaw(selectedEqMl)} exceeds weekly cap remaining (${formatMlRaw(weeklyRemainingMl)})`,
+              `ಲಾಕ್ ಆಗಿದೆ: ಆಯ್ಕೆ ಮಾಡಿದ ${formatMlRaw(selectedEqMl)} ಉಳಿದ ಸಾಪ್ತಾಹಿಕ ಮಿತಿಯನ್ನು (${formatMlRaw(weeklyRemainingMl)}) ಮೀರಿದೆ`
+            )
+          : tr(
+              `Locked: Selected ${formatMlRaw(selectedEqMl)} exceeds max buyable now (${formatMlRaw(maxBuyableNowMl)})`,
+              `ಲಾಕ್ ಆಗಿದೆ: ಆಯ್ಕೆ ಮಾಡಿದ ${formatMlRaw(selectedEqMl)} ಈಗ ಖರೀದಿಸಬಹುದಾದ ಗರಿಷ್ಠ ಮಿತಿಯನ್ನು (${formatMlRaw(maxBuyableNowMl)}) ಮೀರಿದೆ`
+            ),
       };
     }
 
     return {
       code: 'eligible',
-      pill: 'MAJOR (21+) · ELIGIBLE',
+      pill: tr('MAJOR (21+) · ELIGIBLE', 'ವಯಸ್ಕ (21+) · ಅರ್ಹ'),
       pillClass: 'border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-900/60 dark:bg-emerald-950/50 dark:text-emerald-200',
-      ageText: '21+ Confirmed',
+      ageText: tr('21+ Confirmed', '21+ ದೃಢೀಕರಿಸಲಾಗಿದೆ'),
       tokenText: quota?.token || 'CTK-89F2-BLR',
-      syncText: isOfflineAfterMatch ? 'Offline (Queued)' : 'Unified ✓',
+      syncText: isOfflineAfterMatch ? tr('Offline (Queued)', 'ಆಫ್‌ಲೈನ್ (ಕ್ಯೂನಲ್ಲಿದೆ)') : tr('Unified ✓', 'ಏಕೀಕೃತ ✓'),
       hideQuota: false,
       lockReason: null,
     };
@@ -518,10 +582,10 @@ export function VerifyCustomerView({
   const result = deriveResult();
   const methodLabel =
     methodTab === 'app_qr'
-      ? 'Aadhaar App Offline VC'
+      ? tr('Aadhaar App Offline VC', 'ಆಧಾರ್ ಆಪ್ ಆಫ್‌ಲೈನ್ VC')
       : methodTab === 'print_qr'
-        ? 'Printed Secure QR'
-        : 'Physical Alt ID (Manual)';
+        ? tr('Printed Secure QR', 'ಪ್ರಿಂಟ್ ಸೆಕ್ಯೂರ್ QR')
+        : tr('Physical Alt ID (Manual)', 'ಭೌತಿಕ ಪರ್ಯಾಯ ID (ಹಸ್ತಚಾಲಿತ)');
 
   const canAuthorize = result.lockReason === null && !authorizing;
 
@@ -560,11 +624,17 @@ export function VerifyCustomerView({
         <h2 className="text-lg font-extrabold tracking-tight text-[#0B3423] dark:text-cream-50 sm:text-xl">
           {t('sk.verify')}
         </h2>
-        <p className="mt-0.5 text-xs text-charcoal-600 dark:text-sage-300 sm:text-sm">
-          Verify legal age (21+) offline with zero server storage of photos or ID numbers. Supports Aadhaar App QR and no-phone backups.
+        <p className="mt-0.5 text-xs leading-relaxed text-charcoal-600 dark:text-sage-300 sm:text-sm">
+          {tr(
+            'Verify legal age (21+) offline with zero server storage of photos or ID numbers. Supports Aadhaar App QR and no-phone backups.',
+            'ಫೋಟೋಗಳು ಅಥವಾ ID ಸಂಖ್ಯೆಗಳ ಯಾವುದೇ ಸರ್ವರ್ ಸಂಗ್ರಹವಿಲ್ಲದೆ ಕಾನೂನು ವಯಸ್ಸನ್ನು (21+) ಆಫ್‌ಲೈನ್‌ನಲ್ಲಿ ಪರಿಶೀಲಿಸಿ. ಆಧಾರ್ ಆಪ್ QR ಮತ್ತು ಫೋನ್ ಇಲ್ಲದ ಪರ್ಯಾಯ ವಿಧಾನಗಳನ್ನು ಬೆಂಬಲಿಸುತ್ತದೆ.'
+          )}
         </p>
         <p className="mt-1 text-[11px] font-medium text-charcoal-500 dark:text-sage-300/75">
-          Karnataka Excise Rule · Minimum Legal Age: 21+ (Rule 10(1)(e), Licence Rules 1967) · Illustrative demo.
+          {tr(
+            'Karnataka Excise Rule · Minimum Legal Age: 21+ (Rule 10(1)(e), Licence Rules 1967) · Illustrative demo.',
+            'ಕರ್ನಾಟಕ ಅಬಕಾರಿ ನಿಯಮ · ಕನಿಷ್ಠ ಕಾನೂನು ವಯಸ್ಸು: 21+ (ನಿಯಮ 10(1)(e), ಪರವಾನಗಿ ನಿಯಮಗಳು 1967) · ಮಾದರಿ ಡೆಮೊ.'
+          )}
         </p>
       </div>
 
@@ -575,7 +645,12 @@ export function VerifyCustomerView({
           className="flex items-center gap-2.5 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs font-semibold text-amber-950 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200"
         >
           <Loader2 className="h-4 w-4 shrink-0 animate-spin text-amber-700 dark:text-amber-300" />
-          <span>Syncing {offlineQueue.length} queued sale(s)...</span>
+          <span>
+            {tr(
+              `Syncing ${offlineQueue.length} queued sale(s)...`,
+              `ಕ್ಯೂನಲ್ಲಿರುವ ${offlineQueue.length} ಮಾರಾಟ(ಗಳು) ಸಿಂಕ್ ಆಗುತ್ತಿವೆ...`
+            )}
+          </span>
         </div>
       )}
 
@@ -592,7 +667,7 @@ export function VerifyCustomerView({
             type="button"
             onClick={onDismissSyncBanner}
             className="rounded-full p-1 text-emerald-800 hover:bg-emerald-100 dark:text-emerald-200 dark:hover:bg-emerald-900/50"
-            aria-label="Dismiss sync banner"
+            aria-label={tr('Dismiss sync banner', 'ಸಿಂಕ್ ಬ್ಯಾನರ್ ಮುಚ್ಚಿ')}
           >
             <X className="h-3.5 w-3.5" />
           </button>
@@ -626,13 +701,13 @@ export function VerifyCustomerView({
             <button
               type="button"
               onClick={() => setQueueExpanded((v) => !v)}
-              className="inline-flex items-center gap-2 font-bold text-amber-950 dark:text-amber-100"
+              className="inline-flex items-center gap-2 font-bold leading-snug text-amber-950 whitespace-normal break-words dark:text-amber-100"
             >
-              <WifiOff className="h-3.5 w-3.5 text-amber-700 dark:text-amber-300" />
+              <WifiOff className="h-3.5 w-3.5 shrink-0 text-amber-700 dark:text-amber-300" />
               <span>
                 {t('sk.savedOfflineBadge')} ({offlineQueue.length})
               </span>
-              {queueExpanded ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+              {queueExpanded ? <ChevronUp className="h-3.5 w-3.5 shrink-0" /> : <ChevronDown className="h-3.5 w-3.5 shrink-0" />}
             </button>
             <div className="flex items-center gap-2">
               {!offlineMode && (
@@ -640,9 +715,9 @@ export function VerifyCustomerView({
                   type="button"
                   disabled={syncStatus === 'syncing'}
                   onClick={onSyncNow}
-                  className="inline-flex items-center gap-1 rounded-full bg-[#0B3423] px-3 py-1 text-[11px] font-bold text-white transition hover:bg-[#134631] disabled:opacity-60"
+                  className="inline-flex items-center gap-1 rounded-full bg-[#0B3423] px-3 py-1 text-[11px] font-bold leading-snug text-white whitespace-normal break-words transition hover:bg-[#134631] disabled:opacity-60"
                 >
-                  <RefreshCw className={`h-3 w-3 ${syncStatus === 'syncing' ? 'animate-spin' : ''}`} />
+                  <RefreshCw className={`h-3 w-3 shrink-0 ${syncStatus === 'syncing' ? 'animate-spin' : ''}`} />
                   {t('sk.syncNow')}
                 </button>
               )}
@@ -650,10 +725,10 @@ export function VerifyCustomerView({
                 <button
                   type="button"
                   onClick={() => onToggleOfflineMode?.(false)}
-                  className="inline-flex items-center gap-1 rounded-full bg-amber-700 px-3 py-1 text-[11px] font-bold text-white transition hover:bg-amber-800"
+                  className="inline-flex items-center gap-1 rounded-full bg-amber-700 px-3 py-1 text-[11px] font-bold leading-snug text-white whitespace-normal break-words transition hover:bg-amber-800"
                 >
-                  <Wifi className="h-3 w-3" />
-                  Reconnect &amp; {t('sk.syncNow')}
+                  <Wifi className="h-3 w-3 shrink-0" />
+                  {tr('Reconnect &', 'ಮತ್ತೆ ಸಂಪರ್ಕಿಸಿ ಮತ್ತು')} {t('sk.syncNow')}
                 </button>
               )}
             </div>
@@ -661,8 +736,11 @@ export function VerifyCustomerView({
 
           {queueExpanded && (
             <div className="border-t border-amber-200/80 bg-white/80 px-4 py-2.5 dark:border-amber-800/60 dark:bg-charcoal-900/80">
-              <p className="mb-2 text-[10px] font-medium text-charcoal-600 dark:text-sage-300">
-                Zero-PII offline queue stored on this device only (no names, DOBs, photos, or event proofs).
+              <p className="mb-2 text-[10px] font-medium leading-relaxed text-charcoal-600 dark:text-sage-300">
+                {tr(
+                  'Zero-PII offline queue stored on this device only (no names, DOBs, photos, or event proofs).',
+                  'ಈ ಸಾಧನದಲ್ಲಿ ಮಾತ್ರ ಸಂಗ್ರಹಿಸಲಾದ ಶೂನ್ಯ-PII ಆಫ್‌ಲೈನ್ ಕ್ಯೂ (ಯಾವುದೇ ಹೆಸರು, ಜನ್ಮ ದಿನಾಂಕ, ಫೋಟೋ ಅಥವಾ ಈವೆಂಟ್ ಪುರಾವೆಗಳಿಲ್ಲ).'
+                )}
               </p>
               <div className="divide-y divide-[#ECEAE2] text-xs dark:divide-charcoal-700">
                 {offlineQueue.map((item) => (
@@ -672,17 +750,19 @@ export function VerifyCustomerView({
                         {item.idempotency_key}
                       </span>
                       <span className="text-charcoal-400">·</span>
-                      <span className="font-mono text-charcoal-700 dark:text-sage-200">{item.token}</span>
+                      <span className="font-mono text-charcoal-700 dark:text-sage-200">
+                        {item.token === 'Unlinked' ? tr('Unlinked', 'ಜೋಡಣೆ ಇಲ್ಲ') : item.token}
+                      </span>
                       <span className="text-charcoal-400">·</span>
                       <span className="font-semibold text-[#0B3423] dark:text-cream-50">
-                        {item.pack_label} ({formatMlRaw(item.eqMl)} eq.)
+                        {translatePackText(item.pack_label, lang)} ({formatMlRaw(item.eqMl)} {tr('eq.', 'ಸಮಾನ')})
                       </span>
                     </div>
                     <div className="flex items-center gap-2">
                       <span className="text-[11px] tabular-nums text-charcoal-500 dark:text-sage-300">
                         {formatQueueTime(item.timestamp)} IST
                       </span>
-                      <span className="rounded-full border border-amber-300 bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-900">
+                      <span className="rounded-full border border-amber-300 bg-amber-100 px-2 py-0.5 text-[10px] font-bold leading-snug text-amber-900 whitespace-normal break-words">
                         {t('sk.pendingSync')}
                       </span>
                     </div>
@@ -699,7 +779,7 @@ export function VerifyCustomerView({
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="mr-1.5 text-[10px] font-bold uppercase tracking-[0.14em] text-charcoal-500 dark:text-sage-300/70">
-              Demo Scenario
+              {tr('Demo Scenario', 'ಡೆಮೊ ಸನ್ನಿವೇಶ')}
             </span>
             {SCENARIOS.map((s) => {
               const active = scenario === s.id;
@@ -708,13 +788,13 @@ export function VerifyCustomerView({
                   key={s.id}
                   type="button"
                   onClick={() => handleScenarioChange(s.id)}
-                  className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
+                  className={`rounded-full px-3 py-1 text-xs font-semibold leading-snug whitespace-normal break-words transition ${
                     active
                       ? 'bg-[#0B3423] text-white dark:bg-marigold-400 dark:text-charcoal-950'
                       : 'border border-[#E5E3DA] bg-[#FAF9F5] text-charcoal-700 hover:bg-[#EFEEE7] dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-sage-200 dark:hover:bg-charcoal-700'
                   }`}
                 >
-                  {s.label}
+                  {scenarioLabel(s.id)}
                 </button>
               );
             })}
@@ -725,13 +805,13 @@ export function VerifyCustomerView({
             <button
               type="button"
               onClick={() => onToggleOfflineMode?.(!offlineMode)}
-              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-bold transition ${
+              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-bold leading-snug whitespace-normal break-words transition ${
                 offlineMode
                   ? 'border-amber-400 bg-amber-100 text-amber-950 dark:border-amber-700 dark:bg-amber-950/60 dark:text-amber-200'
                   : 'border-emerald-200 bg-emerald-50 text-emerald-900 dark:border-emerald-900/60 dark:bg-emerald-950/40 dark:text-emerald-200'
               }`}
             >
-              {offlineMode ? <WifiOff className="h-3.5 w-3.5" /> : <Wifi className="h-3.5 w-3.5" />}
+              {offlineMode ? <WifiOff className="h-3.5 w-3.5 shrink-0" /> : <Wifi className="h-3.5 w-3.5 shrink-0" />}
               <span>{offlineMode ? t('sk.simulateOffline') : t('sk.networkOnline')}</span>
             </button>
           </div>
@@ -754,7 +834,7 @@ export function VerifyCustomerView({
                   style={{ transform: simulateProxyAlert ? 'translateX(18px)' : 'translateX(3px)' }}
                 />
               </button>
-              <span>Simulate Proxy Alert (&gt;8 km / 30 min)</span>
+              <span>{tr('Simulate Proxy Alert (>8 km / 30 min)', 'ಪ್ರಾಕ್ಸಿ ಎಚ್ಚರಿಕೆ ಸಿಮ್ಯುಲೇಟ್ (>8 km / 30 ನಿಮಿಷ)')}</span>
             </label>
 
             <label className="inline-flex cursor-pointer select-none items-center gap-2 font-medium text-charcoal-700 dark:text-sage-200">
@@ -772,7 +852,7 @@ export function VerifyCustomerView({
                   style={{ transform: simulateLowLight ? 'translateX(18px)' : 'translateX(3px)' }}
                 />
               </button>
-              <span>Simulate Low Lighting / Uncertain Match</span>
+              <span>{tr('Simulate Low Lighting / Uncertain Match', 'ಮಂದ ಬೆಳಕು / ಅಸ್ಪಷ್ಟ ಹೊಂದಾಣಿಕೆ ಸಿಮ್ಯುಲೇಟ್')}</span>
             </label>
           </div>
           <span className="text-[10px] font-medium text-charcoal-500 dark:text-sage-300/80">
@@ -784,29 +864,29 @@ export function VerifyCustomerView({
         {eventBoost && (
           <div className="flex w-full flex-wrap items-center gap-2 border-t border-[#E5E3DA] pt-2.5 text-xs dark:border-charcoal-700">
             <span className="text-[10px] font-bold uppercase tracking-[0.14em] text-charcoal-500 dark:text-sage-300/70">
-              Terminal Date
+              {tr('Terminal Date', 'ಟರ್ಮಿನಲ್ ದಿನಾಂಕ')}
             </span>
             <button
               type="button"
               onClick={() => onTerminalDateModeChange?.('event_day')}
-              className={`rounded-full px-3 py-1 text-[11px] font-semibold transition ${
+              className={`rounded-full px-3 py-1 text-[11px] font-semibold leading-snug whitespace-normal break-words transition ${
                 terminalDateMode === 'event_day'
                   ? 'bg-[#0B3423] text-white dark:bg-marigold-400 dark:text-charcoal-950'
                   : 'border border-[#E5E3DA] bg-[#FAF9F5] text-charcoal-700 hover:bg-[#EFEEE7] dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-sage-200'
               }`}
             >
-              {formatDisplayDate(eventBoost.approvedDate)} — Event Day
+              {formatDisplayDate(eventBoost.approvedDate)} — {tr('Event Day', 'ಈವೆಂಟ್ ದಿನ')}
             </button>
             <button
               type="button"
               onClick={() => onTerminalDateModeChange?.('next_day')}
-              className={`rounded-full px-3 py-1 text-[11px] font-semibold transition ${
+              className={`rounded-full px-3 py-1 text-[11px] font-semibold leading-snug whitespace-normal break-words transition ${
                 terminalDateMode === 'next_day'
                   ? 'bg-[#0B3423] text-white dark:bg-marigold-400 dark:text-charcoal-950'
                   : 'border border-[#E5E3DA] bg-[#FAF9F5] text-charcoal-700 hover:bg-[#EFEEE7] dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-sage-200'
               }`}
             >
-              {formatDisplayDate(getNextIsoDate(eventBoost.approvedDate))} — Next Day Expired
+              {formatDisplayDate(getNextIsoDate(eventBoost.approvedDate))} — {tr('Next Day Expired', 'ಮರುದಿನ ಅವಧಿ ಮೀರಿದೆ')}
             </button>
           </div>
         )}
@@ -820,12 +900,12 @@ export function VerifyCustomerView({
           <section className="rounded-2xl border border-[#E5E3DA] bg-white p-5 shadow-soft dark:border-charcoal-700 dark:bg-charcoal-900">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-sm font-extrabold tracking-tight text-[#0B3423] dark:text-cream-50">
-                Step 1 · Present Age Credential (Offline)
+                {tr('Step 1 · Present Age Credential (Offline)', 'ಹಂತ 1 · ವಯಸ್ಸಿನ ಗುರುತಿನ ದಾಖಲೆ ನೀಡಿ (ಆಫ್‌ಲೈನ್)')}
               </h2>
               {step1Done && !isNoCredential && (
-                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-bold text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-200">
-                  <CheckCircle2 className="h-3.5 w-3.5" />
-                  Step 1 Ready
+                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-bold leading-snug text-emerald-800 whitespace-normal break-words dark:bg-emerald-950/50 dark:text-emerald-200">
+                  <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                  {tr('Step 1 Ready', 'ಹಂತ 1 ಸಿದ್ಧ')}
                 </span>
               )}
             </div>
@@ -834,10 +914,13 @@ export function VerifyCustomerView({
               <div className="mt-4 flex flex-col items-center justify-center rounded-xl border border-[#E5E3DA] bg-[#FAF9F5] px-6 py-10 text-center dark:border-charcoal-700 dark:bg-charcoal-800/60">
                 <Ban className="h-7 w-7 text-charcoal-400" />
                 <p className="mt-3 text-sm font-bold text-charcoal-800 dark:text-cream-50">
-                  No valid credential presented — verification cannot start.
+                  {tr('No valid credential presented — verification cannot start.', 'ಯಾವುದೇ ಮಾನ್ಯ ಗುರುತಿನ ದಾಖಲೆ ನೀಡಿಲ್ಲ — ಪರಿಶೀಲನೆ ಪ್ರಾರಂಭಿಸಲು ಸಾಧ್ಯವಿಲ್ಲ.')}
                 </p>
-                <p className="mt-1 max-w-sm text-xs text-charcoal-500 dark:text-sage-300/80">
-                  Ask the customer to present the Aadhaar App QR, a Printed Card Secure QR, or an original physical Alt ID (DL / Voter ID / Passport).
+                <p className="mt-1 max-w-sm text-xs leading-relaxed text-charcoal-500 dark:text-sage-300/80">
+                  {tr(
+                    'Ask the customer to present the Aadhaar App QR, a Printed Card Secure QR, or an original physical Alt ID (DL / Voter ID / Passport).',
+                    'ಗ್ರಾಹಕರನ್ನು ಆಧಾರ್ ಆಪ್ QR, ಪ್ರಿಂಟ್ ಕಾರ್ಡ್ ಸೆಕ್ಯೂರ್ QR ಅಥವಾ ಮೂಲ ಭೌತಿಕ ಪರ್ಯಾಯ ID (DL / ಮತದಾರರ ID / ಪಾಸ್‌ಪೋರ್ಟ್) ತೋರಿಸಲು ಕೇಳಿ.'
+                  )}
                 </p>
               </div>
             ) : (
@@ -852,14 +935,14 @@ export function VerifyCustomerView({
                         key={m.id}
                         type="button"
                         onClick={() => handleMethodTabChange(m.id)}
-                        className={`flex items-center justify-center gap-1.5 rounded-lg px-2.5 py-2 text-xs font-semibold transition ${
+                        className={`flex min-h-[38px] items-center justify-center gap-1.5 rounded-lg px-2.5 py-2 text-center text-xs font-semibold leading-snug whitespace-normal break-words transition ${
                           active
                             ? 'bg-white text-[#0B3423] shadow-sm dark:bg-charcoal-900 dark:text-cream-50'
                             : 'text-charcoal-600 hover:text-[#0B3423] dark:text-sage-300 dark:hover:text-cream-50'
                         }`}
                       >
                         <Icon className="h-3.5 w-3.5 shrink-0" />
-                        <span className="truncate">{m.label}</span>
+                        <span>{methodTabLabel(m.id)}</span>
                       </button>
                     );
                   })}
@@ -870,25 +953,33 @@ export function VerifyCustomerView({
                   <div className="mt-4 space-y-3">
                     <CounterQrSvg terminalId={terminalId} approved={step1Done} />
                     <p className="text-xs leading-relaxed text-charcoal-600 dark:text-sage-300">
-                      Customer scans with the Aadhaar App and taps Approve to share only:{' '}
+                      {tr(
+                        'Customer scans with the Aadhaar App and taps Approve to share only:',
+                        'ಗ್ರಾಹಕರು ಆಧಾರ್ ಆಪ್ ಮೂಲಕ ಸ್ಕ್ಯಾನ್ ಮಾಡಿ ಇದನ್ನು ಮಾತ್ರ ಹಂಚಲು ಅನುಮೋದಿಸಿ ಟ್ಯಾಪ್ ಮಾಡುತ್ತಾರೆ:'
+                      )}{' '}
                       <strong className="text-[#0B3423] dark:text-cream-50">
-                        Age Status (21+ / Under 21) + Signed Photo.
+                        {tr('Age Status (21+ / Under 21) + Signed Photo.', 'ವಯಸ್ಸಿನ ಸ್ಥಿತಿ (21+ / 21 ಕ್ಕಿಂತ ಕಡಿಮೆ) + ಸಹಿ ಮಾಡಿದ ಫೋಟೋ.')}
                       </strong>
                     </p>
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-[11px] font-semibold text-emerald-800 dark:border-emerald-900/60 dark:bg-emerald-950/40 dark:text-emerald-200">
-                        <ShieldCheck className="h-3.5 w-3.5" />
-                        Offline Signature Verified (OVSE Demo) · No Central Server Call
+                      <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-[11px] font-semibold leading-snug text-emerald-800 whitespace-normal break-words dark:border-emerald-900/60 dark:bg-emerald-950/40 dark:text-emerald-200">
+                        <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
+                        {tr(
+                          'Offline Signature Verified (OVSE Demo) · No Central Server Call',
+                          'ಆಫ್‌ಲೈನ್ ಸಹಿ ದೃಢೀಕರಿಸಲಾಗಿದೆ (OVSE ಡೆಮೊ) · ಕೇಂದ್ರ ಸರ್ವರ್ ಕರೆ ಇಲ್ಲ'
+                        )}
                       </span>
                     </div>
                     <button
                       type="button"
                       disabled={isOfflineBeforeMatch}
                       onClick={handleStep1Action}
-                      className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-[#0B3423] px-5 py-2.5 text-xs font-bold text-white transition hover:bg-[#134631] disabled:cursor-not-allowed disabled:bg-[#C8CEC9] disabled:text-charcoal-600 dark:bg-marigold-400 dark:text-charcoal-950 dark:hover:bg-marigold-300"
+                      className="inline-flex min-h-[40px] w-full items-center justify-center gap-2 rounded-full bg-[#0B3423] px-5 py-2.5 text-center text-xs font-bold leading-snug text-white whitespace-normal break-words transition hover:bg-[#134631] disabled:cursor-not-allowed disabled:bg-[#C8CEC9] disabled:text-charcoal-600 dark:bg-marigold-400 dark:text-charcoal-950 dark:hover:bg-marigold-300"
                     >
-                      <Smartphone className="h-4 w-4" />
-                      {step1Done ? 'Customer Approval Received (Tap to Re-scan)' : 'Simulate Customer Approve'}
+                      <Smartphone className="h-4 w-4 shrink-0" />
+                      {step1Done
+                        ? tr('Customer Approval Received (Tap to Re-scan)', 'ಗ್ರಾಹಕರ ಅನುಮೋದನೆ ಸ್ವೀಕರಿಸಲಾಗಿದೆ (ಮತ್ತೆ ಸ್ಕ್ಯಾನ್ ಮಾಡಲು ಟ್ಯಾಪ್ ಮಾಡಿ)')
+                        : tr('Simulate Customer Approve', 'ಗ್ರಾಹಕರ ಅನುಮೋದನೆ ಸಿಮ್ಯುಲೇಟ್ ಮಾಡಿ')}
                     </button>
                   </div>
                 )}
@@ -901,31 +992,42 @@ export function VerifyCustomerView({
                         <CreditCard className="h-6 w-6" />
                       </div>
                       <p className="mt-3 text-xs font-bold text-[#0B3423] dark:text-cream-50">
-                        Scan e-Aadhaar Printout / PVC Secure QR
+                        {tr('Scan e-Aadhaar Printout / PVC Secure QR', 'ಇ-ಆಧಾರ್ ಪ್ರಿಂಟ್‌ಔಟ್ / PVC ಸೆಕ್ಯೂರ್ QR ಸ್ಕ್ಯಾನ್ ಮಾಡಿ')}
                       </p>
                       <button
                         type="button"
                         disabled={isOfflineBeforeMatch}
                         onClick={handleStep1Action}
-                        className="mt-3 inline-flex items-center justify-center gap-2 rounded-full bg-[#0B3423] px-5 py-2.5 text-xs font-bold text-white transition hover:bg-[#134631] disabled:cursor-not-allowed disabled:bg-[#C8CEC9] disabled:text-charcoal-600 dark:bg-marigold-400 dark:text-charcoal-950 dark:hover:bg-marigold-300"
+                        className="mt-3 inline-flex min-h-[40px] items-center justify-center gap-2 rounded-full bg-[#0B3423] px-5 py-2.5 text-center text-xs font-bold leading-snug text-white whitespace-normal break-words transition hover:bg-[#134631] disabled:cursor-not-allowed disabled:bg-[#C8CEC9] disabled:text-charcoal-600 dark:bg-marigold-400 dark:text-charcoal-950 dark:hover:bg-marigold-300"
                       >
-                        <QrCode className="h-4 w-4" />
-                        {step1Done ? 'Card Secure QR Scanned ✓' : 'Simulate Card QR Scan'}
+                        <QrCode className="h-4 w-4 shrink-0" />
+                        {step1Done
+                          ? tr('Card Secure QR Scanned ✓', 'ಕಾರ್ಡ್ ಸೆಕ್ಯೂರ್ QR ಸ್ಕ್ಯಾನ್ ಆಗಿದೆ ✓')
+                          : tr('Simulate Card QR Scan', 'ಕಾರ್ಡ್ QR ಸ್ಕ್ಯಾನ್ ಸಿಮ್ಯುಲೇಟ್ ಮಾಡಿ')}
                       </button>
                     </div>
 
                     {step1Done && scenario !== 'minor' && (
-                      <div className="flex items-center gap-2 rounded-xl border border-teal-200 bg-teal-50 px-3 py-2 text-xs font-semibold text-teal-900 dark:border-teal-900/60 dark:bg-teal-950/40 dark:text-teal-200">
+                      <div className="flex items-center gap-2 rounded-xl border border-teal-200 bg-teal-50 px-3 py-2 text-xs font-semibold leading-snug text-teal-900 dark:border-teal-900/60 dark:bg-teal-950/40 dark:text-teal-200">
                         <Link2 className="h-4 w-4 shrink-0" />
-                        Unified Token Matched: Same {quota?.token || 'CTK-89F2-BLR'} account as Aadhaar App
+                        {tr(
+                          `Unified Token Matched: Same ${quota?.token || 'CTK-89F2-BLR'} account as Aadhaar App`,
+                          `ಏಕೀಕೃತ ಟೋಕನ್ ಹೊಂದಿಕೆಯಾಗಿದೆ: ಆಧಾರ್ ಆಪ್‌ನಂತೆಯೇ ಅದೇ ${quota?.token || 'CTK-89F2-BLR'} ಖಾತೆ`
+                        )}
                       </div>
                     )}
 
                     <p className="text-xs leading-relaxed text-charcoal-600 dark:text-sage-300">
-                      Reads the digitally signed Secure QR offline, checks 21+ status locally in RAM, and passes the embedded photo to Step 2. Both the Aadhaar App and Printed Secure QR resolve to the same anonymous token via an in-memory one-way salted hash.
+                      {tr(
+                        'Reads the digitally signed Secure QR offline, checks 21+ status locally in RAM, and passes the embedded photo to Step 2. Both the Aadhaar App and Printed Secure QR resolve to the same anonymous token via an in-memory one-way salted hash.',
+                        'ಡಿಜಿಟಲ್ ಸಹಿ ಮಾಡಿದ ಸೆಕ್ಯೂರ್ QR ಅನ್ನು ಆಫ್‌ಲೈನ್‌ನಲ್ಲಿ ಓದಿ, RAM ನಲ್ಲಿ 21+ ಸ್ಥಿತಿಯನ್ನು ಪರಿಶೀಲಿಸಿ, ಫೋಟೋವನ್ನು ಹಂತ 2 ಕ್ಕೆ ಕಳುಹಿಸುತ್ತದೆ. ಆಧಾರ್ ಆಪ್ ಮತ್ತು ಪ್ರಿಂಟ್ ಸೆಕ್ಯೂರ್ QR ಎರಡೂ ಒನ್-ವೇ ಸಾಲ್ಟೆಡ್ ಹ್ಯಾಶ್ ಮೂಲಕ ಒಂದೇ ಅನಾಮಧೇಯ ಟೋಕನ್‌ಗೆ ಜೋಡಣೆಯಾಗುತ್ತವೆ.'
+                      )}
                     </p>
                     <p className="text-[11px] text-charcoal-500 dark:text-sage-300/75">
-                      Older printed cards without a Secure QR photo cannot be verified here.
+                      {tr(
+                        'Older printed cards without a Secure QR photo cannot be verified here.',
+                        'ಸೆಕ್ಯೂರ್ QR ಫೋಟೋ ಇಲ್ಲದ ಹಳೆಯ ಪ್ರಿಂಟ್ ಕಾರ್ಡ್‌ಗಳನ್ನು ಇಲ್ಲಿ ಪರಿಶೀಲಿಸಲು ಸಾಧ್ಯವಿಲ್ಲ.'
+                      )}
                     </p>
                   </div>
                 )}
@@ -935,7 +1037,7 @@ export function VerifyCustomerView({
                   <div className="mt-4 space-y-4">
                     <div>
                       <div className="mb-2 text-[11px] font-bold uppercase tracking-wider text-charcoal-500 dark:text-sage-300/80">
-                        Select Original Physical ID Presented
+                        {tr('Select Original Physical ID Presented', 'ನೀಡಿರುವ ಮೂಲ ಭೌತಿಕ ID ಆಯ್ಕೆ ಮಾಡಿ')}
                       </div>
                       <div className="flex flex-wrap gap-2">
                         {ALT_ID_OPTIONS.map((opt) => {
@@ -950,20 +1052,20 @@ export function VerifyCustomerView({
                                   lastLoggedKeyRef.current = '';
                                 }
                               }}
-                              className={`rounded-full border px-3.5 py-1.5 text-xs font-semibold transition ${
+                              className={`rounded-full border px-3.5 py-1.5 text-xs font-semibold leading-snug whitespace-normal break-words transition ${
                                 active
                                   ? 'border-[#0B3423] bg-[#0B3423] text-white dark:border-marigold-400 dark:bg-marigold-400 dark:text-charcoal-950'
                                   : 'border-[#D6D3C8] bg-white text-charcoal-700 hover:bg-[#F3F2EC] dark:border-charcoal-600 dark:bg-charcoal-800 dark:text-sage-200'
                               }`}
                             >
-                              {opt}
+                              {altIdLabel(opt)}
                             </button>
                           );
                         })}
                       </div>
                     </div>
 
-                    <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-[#E5E3DA] bg-[#FAF9F5] p-3.5 text-xs font-semibold text-[#0B3423] dark:border-charcoal-700 dark:bg-charcoal-800/70 dark:text-cream-100">
+                    <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-[#E5E3DA] bg-[#FAF9F5] p-3.5 text-xs font-semibold leading-snug text-[#0B3423] dark:border-charcoal-700 dark:bg-charcoal-800/70 dark:text-cream-100">
                       <input
                         type="checkbox"
                         disabled={isOfflineBeforeMatch}
@@ -972,14 +1074,20 @@ export function VerifyCustomerView({
                         className="mt-0.5 h-4 w-4 rounded border-charcoal-300 accent-[#0B3423]"
                       />
                       <span>
-                        I have visually checked the original physical ID and confirmed Legal Age (21+)
+                        {tr(
+                          'I have visually checked the original physical ID and confirmed Legal Age (21+)',
+                          'ನಾನು ಮೂಲ ಭೌತಿಕ ID ಯನ್ನು ದೃಶ್ಯವಾಗಿ ಪರಿಶೀಲಿಸಿ ಕಾನೂನು ವಯಸ್ಸನ್ನು (21+) ದೃಢೀಕರಿಸಿದ್ದೇನೆ'
+                        )}
                       </span>
                     </label>
 
                     <div className="flex items-start gap-2.5 rounded-xl border border-amber-300/80 bg-amber-50 p-3.5 text-xs leading-relaxed text-amber-950 dark:border-amber-800/70 dark:bg-amber-950/35 dark:text-amber-200">
                       <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700 dark:text-amber-400" />
                       <span>
-                        <strong>Non-Aadhaar Fallback:</strong> Confirms legal age (Major), but manual physical checks cannot automatically unify cross-shop daily quotas like standardized QR credentials. Sales are logged separately as <strong>Alt ID (Unlinked)</strong>.
+                        {tr(
+                          <><strong>Non-Aadhaar Fallback:</strong> Confirms legal age (Major), but manual physical checks cannot automatically unify cross-shop daily quotas like standardized QR credentials. Sales are logged separately as <strong>Alt ID (Unlinked)</strong>.</>,
+                          <><strong>ಆಧಾರ್-ಯೇತರ ಪರ್ಯಾಯ:</strong> ಕಾನೂನು ವಯಸ್ಸನ್ನು (21+) ದೃಢೀಕರಿಸುತ್ತದೆ, ಆದರೆ ಹಸ್ತಚಾಲಿತ ಭೌತಿಕ ಪರಿಶೀಲನೆಯು QR ನಂತೆ ಅಂಗಡಿಗಳ ನಡುವೆ ದೈನಂದಿನ ಮಿತಿಯನ್ನು ಸ್ವಯಂಚಾಲಿತವಾಗಿ ಏಕೀಕರಿಸುವುದಿಲ್ಲ. ಮಾರಾಟವನ್ನು <strong>ಪರ್ಯಾಯ ID (ಜೋಡಣೆ ಇಲ್ಲ)</strong> ಎಂದು ಪ್ರತ್ಯೇಕವಾಗಿ ದಾಖಲಿಸಲಾಗುತ್ತದೆ.</>
+                        )}
                       </span>
                     </div>
                   </div>
@@ -1028,27 +1136,27 @@ export function VerifyCustomerView({
 
             <dl className="mt-4 divide-y divide-[#EFECE3] rounded-xl border border-[#E5E3DA] bg-[#FAF9F5] px-3.5 text-xs dark:divide-charcoal-700 dark:border-charcoal-700 dark:bg-charcoal-800/60">
               <div className="flex items-center justify-between gap-2 py-2.5">
-                <dt className="text-charcoal-500 dark:text-sage-300/80">Method</dt>
+                <dt className="text-charcoal-500 dark:text-sage-300/80">{tr('Method', 'ವಿಧಾನ')}</dt>
                 <dd className="text-right font-semibold text-[#0B3423] dark:text-cream-50">{methodLabel}</dd>
               </div>
               <div className="flex items-center justify-between gap-2 py-2.5">
-                <dt className="text-charcoal-500 dark:text-sage-300/80">Age Check</dt>
+                <dt className="text-charcoal-500 dark:text-sage-300/80">{tr('Age Check', 'ವಯಸ್ಸಿನ ಪರಿಶೀಲನೆ')}</dt>
                 <dd className="text-right font-semibold text-[#0B3423] dark:text-cream-50">{result.ageText}</dd>
               </div>
               <div className="flex items-center justify-between gap-2 py-2.5">
-                <dt className="text-charcoal-500 dark:text-sage-300/80">Quota Token</dt>
+                <dt className="text-charcoal-500 dark:text-sage-300/80">{tr('Quota Token', 'ಕೋಟಾ ಟೋಕನ್')}</dt>
                 <dd className="text-right font-mono font-bold text-[#0B3423] dark:text-cream-50">
                   {result.tokenText}
                 </dd>
               </div>
               <div className="flex items-center justify-between gap-2 py-2.5">
-                <dt className="text-charcoal-500 dark:text-sage-300/80">Cross-Shop Sync</dt>
+                <dt className="text-charcoal-500 dark:text-sage-300/80">{tr('Cross-Shop Sync', 'ಅಂಗಡಿಗಳ ನಡುವೆ ಸಿಂಕ್')}</dt>
                 <dd className="text-right font-semibold text-[#0B3423] dark:text-cream-50">{result.syncText}</dd>
               </div>
               <div className="flex items-center justify-between gap-2 py-2.5">
-                <dt className="text-charcoal-500 dark:text-sage-300/80">Retention</dt>
+                <dt className="text-charcoal-500 dark:text-sage-300/80">{tr('Retention', 'ಡೇಟಾ ಸಂಗ್ರಹ')}</dt>
                 <dd className="text-right font-semibold text-emerald-800 dark:text-emerald-300">
-                  None · Purged from RAM (0 bytes)
+                  {tr('None · Purged from RAM (0 bytes)', 'ಇಲ್ಲ · RAM ನಿಂದ ಅಳಿಸಲಾಗಿದೆ (0 ಬೈಟ್ಸ್)')}
                 </dd>
               </div>
             </dl>
@@ -1057,7 +1165,10 @@ export function VerifyCustomerView({
               <div className="mt-4 flex items-start gap-2.5 rounded-xl border border-amber-300/80 bg-amber-50 p-3.5 text-xs leading-relaxed text-amber-950 dark:border-amber-800/70 dark:bg-amber-950/35 dark:text-amber-200">
                 <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700 dark:text-amber-400" />
                 <span>
-                  <strong>Proxy Suspected (rule_based):</strong> Previous purchase ~11.9 km away within 22 min (&gt;8 km / 30 min rule). Flagged for human review; no automatic ban.
+                  {tr(
+                    <><strong>Proxy Suspected (rule_based):</strong> Previous purchase ~11.9 km away within 22 min (&gt;8 km / 30 min rule). Flagged for human review; no automatic ban.</>,
+                    <><strong>ಪ್ರಾಕ್ಸಿ ಶಂಕೆ (ನಿಯಮ-ಆಧಾರಿತ):</strong> ಹಿಂದಿನ ಖರೀದಿ 22 ನಿಮಿಷಗಳಲ್ಲಿ ~11.9 km ದೂರದಲ್ಲಿದೆ (&gt;8 km / 30 ನಿಮಿಷ ನಿಯಮ). ಮಾನವ ಪರಿಶೀಲನೆಗೆ ಗುರುತಿಸಲಾಗಿದೆ; ಸ್ವಯಂಚಾಲಿತ ನಿರ್ಬಂಧವಿಲ್ಲ.</>
+                  )}
                 </span>
               </div>
             )}
@@ -1079,7 +1190,10 @@ export function VerifyCustomerView({
             {isAltId ? (
               <div className="mt-3 space-y-2 rounded-xl border border-[#E5E3DA] bg-[#FAF9F5] p-4 text-xs leading-relaxed text-charcoal-700 dark:border-charcoal-700 dark:bg-charcoal-800/60 dark:text-sage-200">
                 <div>
-                  Cross-shop quota balance unavailable for un-scanned physical IDs. Sale is logged under Manual Alt-ID audit trail (capped at <strong>{ALT_ID_MAX_ML} ml eq.</strong> per checkout).
+                  {tr(
+                    <>Cross-shop quota balance unavailable for un-scanned physical IDs. Sale is logged under Manual Alt-ID audit trail (capped at <strong>{ALT_ID_MAX_ML} ml eq.</strong> per checkout).</>,
+                    <>ಸ್ಕ್ಯಾನ್ ಮಾಡದ ಭೌತಿಕ ID ಗಳಿಗೆ ಅಂಗಡಿಗಳ ನಡುವೆ ಕೋಟಾ ಬಾಕಿ ಲಭ್ಯವಿಲ್ಲ. ಮಾರಾಟವನ್ನು ಹಸ್ತಚಾಲಿತ ಪರ್ಯಾಯ ID ಆಡಿಟ್ ಲಾಗ್‌ನಲ್ಲಿ ದಾಖಲಿಸಲಾಗುತ್ತದೆ (ಪ್ರತಿ ಚೆಕ್‌ಔಟ್‌ಗೆ ಗರಿಷ್ಠ <strong>{ALT_ID_MAX_ML} ml ಸಮಾನ</strong>).</>
+                  )}
                 </div>
                 <div className="font-semibold text-[#0B3423] dark:text-emerald-300">
                   {getFitLine(ALT_ID_MAX_ML, lang)}
@@ -1089,22 +1203,22 @@ export function VerifyCustomerView({
               <div className="relative mt-3 overflow-hidden rounded-xl border border-[#E5E3DA] bg-[#FAF9F5] p-4 dark:border-charcoal-700 dark:bg-charcoal-800/60">
                 <div className="grid select-none grid-cols-3 gap-2 opacity-30 blur-[5px]" aria-hidden="true">
                   <div className="rounded-xl bg-white p-2.5 text-center dark:bg-charcoal-900">
-                    <div className="text-[10px] font-bold">DAILY</div>
+                    <div className="text-[10px] font-bold">{tr('DAILY', 'ದೈನಂದಿನ')}</div>
                     <div className="mt-1 text-base font-extrabold">— ml</div>
                   </div>
                   <div className="rounded-xl bg-white p-2.5 text-center dark:bg-charcoal-900">
-                    <div className="text-[10px] font-bold">WEEKLY</div>
+                    <div className="text-[10px] font-bold">{tr('WEEKLY', 'ಸಾಪ್ತಾಹಿಕ')}</div>
                     <div className="mt-1 text-base font-extrabold">— ml</div>
                   </div>
                   <div className="rounded-xl bg-white p-2.5 text-center dark:bg-charcoal-900">
-                    <div className="text-[10px] font-bold">MONTHLY</div>
+                    <div className="text-[10px] font-bold">{tr('MONTHLY', 'ಮಾಸಿಕ')}</div>
                     <div className="mt-1 text-base font-extrabold">— ml</div>
                   </div>
                 </div>
                 <div className="absolute inset-0 flex items-center justify-center bg-white/40 px-4 text-center dark:bg-charcoal-900/50">
-                  <span className="inline-flex items-center gap-1.5 rounded-full border border-[#D6D3C8] bg-white px-3 py-1 text-[11px] font-semibold text-charcoal-700 shadow-sm dark:border-charcoal-600 dark:bg-charcoal-800 dark:text-sage-200">
-                    <Lock className="h-3 w-3" />
-                    Quota hidden until verification passes
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-[#D6D3C8] bg-white px-3 py-1 text-[11px] font-semibold leading-snug text-charcoal-700 shadow-sm whitespace-normal break-words dark:border-charcoal-600 dark:bg-charcoal-800 dark:text-sage-200">
+                    <Lock className="h-3 w-3 shrink-0" />
+                    {tr('Quota hidden until verification passes', 'ಪರಿಶೀಲನೆ ಯಶಸ್ವಿಯಾಗುವವರೆಗೆ ಕೋಟಾ ಮರೆಮಾಡಲಾಗಿದೆ')}
                   </span>
                 </div>
               </div>
@@ -1112,19 +1226,25 @@ export function VerifyCustomerView({
               <>
                 {isEventBoostActive && (
                   <div className="mt-3 space-y-1">
-                    <span className="inline-flex items-center gap-1.5 rounded-full border border-[#D8E2DC] bg-[#F1F5F2] px-3 py-1 text-[11px] font-bold text-[#0B3423] dark:border-emerald-900/60 dark:bg-emerald-950/40 dark:text-emerald-200">
+                    <span className="inline-flex items-center gap-1.5 rounded-full border border-[#D8E2DC] bg-[#F1F5F2] px-3 py-1 text-[11px] font-bold leading-snug text-[#0B3423] whitespace-normal break-words dark:border-emerald-900/60 dark:bg-emerald-950/40 dark:text-emerald-200">
                       <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-[#2D6A4F] dark:text-emerald-300" />
-                      Daily Cap: {formatMlRaw(effectiveDailyCapMl)} · Govt-Approved 1-Day Limit
+                      {tr(
+                        `Daily Cap: ${formatMlRaw(effectiveDailyCapMl)} · Govt-Approved 1-Day Limit`,
+                        `ದೈನಂದಿನ ಮಿತಿ: ${formatMlRaw(effectiveDailyCapMl)} · ಸರ್ಕಾರ ಅನುಮೋದಿತ 1-ದಿನದ ಮಿತಿ`
+                      )}
                     </span>
                     <p className="text-[10px] font-medium text-charcoal-500 dark:text-sage-300/80">
-                      No action needed — automatically synced
+                      {tr('No action needed — automatically synced', 'ಯಾವುದೇ ಕ್ರಮ ಅಗತ್ಯವಿಲ್ಲ — ಸ್ವಯಂಚಾಲಿತವಾಗಿ ಸಿಂಕ್ ಆಗಿದೆ')}
                     </p>
                   </div>
                 )}
 
                 {isEventBoostExpired && (
-                  <div className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-[#D6D3C8] bg-[#F3F2EC] px-3 py-1 text-[11px] font-semibold text-charcoal-600 dark:border-charcoal-600 dark:bg-charcoal-800 dark:text-sage-300">
-                    Standard daily cap active ({formatMlRaw(standardDailyCapMl)}).
+                  <div className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-[#D6D3C8] bg-[#F3F2EC] px-3 py-1 text-[11px] font-semibold leading-snug text-charcoal-600 whitespace-normal break-words dark:border-charcoal-600 dark:bg-charcoal-800 dark:text-sage-300">
+                    {tr(
+                      `Standard daily cap active (${formatMlRaw(standardDailyCapMl)}).`,
+                      `ಸಾಮಾನ್ಯ ದೈನಂದಿನ ಮಿತಿ ಸಕ್ರಿಯವಾಗಿದೆ (${formatMlRaw(standardDailyCapMl)}).`
+                    )}
                   </div>
                 )}
 
@@ -1137,11 +1257,11 @@ export function VerifyCustomerView({
                     }`}
                   >
                     <div
-                      className={`text-[9px] font-bold uppercase tracking-wider ${
+                      className={`text-[9px] font-bold uppercase tracking-wider leading-snug break-words ${
                         effectiveDailyRemainingMl <= 0 ? 'text-red-800 dark:text-red-200' : 'text-[#C8DBD1]'
                       }`}
                     >
-                      Daily Left
+                      {tr('Daily Left', 'ದೈನಂದಿನ ಬಾಕಿ')}
                     </div>
                     <div
                       className={`mt-1 text-base font-extrabold ${
@@ -1151,57 +1271,69 @@ export function VerifyCustomerView({
                       {formatMlRaw(effectiveDailyRemainingMl)}
                     </div>
                     <div
-                      className={`mt-0.5 text-[10px] ${
+                      className={`mt-0.5 text-[10px] leading-snug ${
                         effectiveDailyRemainingMl <= 0 ? 'text-red-700 dark:text-red-300' : 'text-[#C8DBD1]'
                       }`}
                     >
                       {isEventBoostActive
-                        ? `of ${formatMlRaw(effectiveDailyCapMl)} Event`
-                        : `of ${formatMlRaw(standardDailyCapMl)}${quota?.voluntary_cap_active ? ' (Vol.)' : ''}`}
+                        ? tr(`of ${formatMlRaw(effectiveDailyCapMl)} Event`, `${formatMlRaw(effectiveDailyCapMl)} ಈವೆಂಟ್‌ನಲ್ಲಿ`)
+                        : tr(
+                            `of ${formatMlRaw(standardDailyCapMl)}${quota?.voluntary_cap_active ? ' (Vol.)' : ''}`,
+                            `${formatMlRaw(standardDailyCapMl)} ರಲ್ಲಿ${quota?.voluntary_cap_active ? ' (ಸ್ವಯಂ)' : ''}`
+                          )}
                     </div>
                   </div>
 
                   <div className="rounded-xl border border-[#E5E3DA] bg-[#FAF9F5] p-3 dark:border-charcoal-700 dark:bg-charcoal-800/60">
-                    <div className="text-[9px] font-bold uppercase tracking-wider text-charcoal-500 dark:text-sage-300">
-                      Weekly Left
+                    <div className="text-[9px] font-bold uppercase tracking-wider leading-snug break-words text-charcoal-500 dark:text-sage-300">
+                      {tr('Weekly Left', 'ಸಾಪ್ತಾಹಿಕ ಬಾಕಿ')}
                     </div>
                     <div className="mt-1 text-base font-extrabold text-[#0B3423] dark:text-cream-50">
                       {formatMlRaw(weeklyRemainingMl)}
                     </div>
-                    <div className="mt-0.5 text-[10px] text-charcoal-500 dark:text-sage-300/80">
-                      of {formatMlRaw(weeklyCapMl)}
+                    <div className="mt-0.5 text-[10px] leading-snug text-charcoal-500 dark:text-sage-300/80">
+                      {tr(`of ${formatMlRaw(weeklyCapMl)}`, `${formatMlRaw(weeklyCapMl)} ರಲ್ಲಿ`)}
                     </div>
                   </div>
 
                   <div className="rounded-xl border border-[#E5E3DA] bg-[#FAF9F5] p-3 dark:border-charcoal-700 dark:bg-charcoal-800/60">
-                    <div className="text-[9px] font-bold uppercase tracking-wider text-charcoal-500 dark:text-sage-300">
-                      Monthly Left
+                    <div className="text-[9px] font-bold uppercase tracking-wider leading-snug break-words text-charcoal-500 dark:text-sage-300">
+                      {tr('Monthly Left', 'ಮಾಸಿಕ ಬಾಕಿ')}
                     </div>
                     <div className="mt-1 text-base font-extrabold text-[#0B3423] dark:text-cream-50">
                       {formatMlRaw(monthlyRemainingMl)}
                     </div>
-                    <div className="mt-0.5 text-[10px] text-charcoal-500 dark:text-sage-300/80">
-                      of {formatMlRaw(monthlyCapMl)}
+                    <div className="mt-0.5 text-[10px] leading-snug text-charcoal-500 dark:text-sage-300/80">
+                      {tr(`of ${formatMlRaw(monthlyCapMl)}`, `${formatMlRaw(monthlyCapMl)} ರಲ್ಲಿ`)}
                     </div>
                   </div>
                 </div>
 
                 {/* Plain-language inline fit line (no click needed) */}
-                <div className="mt-2.5 rounded-xl border border-[#DCE5DF] bg-[#F4F8F5] px-3 py-2 text-[11px] font-semibold text-[#0B3423] dark:border-charcoal-700 dark:bg-charcoal-800/80 dark:text-emerald-200">
+                <div className="mt-2.5 rounded-xl border border-[#DCE5DF] bg-[#F4F8F5] px-3 py-2 text-[11px] font-semibold leading-snug text-[#0B3423] dark:border-charcoal-700 dark:bg-charcoal-800/80 dark:text-emerald-200">
                   {fitLineText}
                 </div>
 
                 {queuedMlTotal > 0 && (
                   <p className="mt-1.5 text-[10px] font-semibold text-amber-800 dark:text-amber-300">
-                    Includes {formatMlRaw(queuedMlTotal)} saved offline &amp; pending sync on this device.
+                    {tr(
+                      `Includes ${formatMlRaw(queuedMlTotal)} saved offline & pending sync on this device.`,
+                      `ಈ ಸಾಧನದಲ್ಲಿ ಆಫ್‌ಲೈನ್‌ನಲ್ಲಿ ಉಳಿಸಿದ ಮತ್ತು ಸಿಂಕ್‌ಗೆ ಬಾಕಿ ಇರುವ ${formatMlRaw(queuedMlTotal)} ಸೇರಿದೆ.`
+                    )}
                   </p>
                 )}
 
                 {isEventBoostActive ? (
                   <p className="mt-2 text-[11px] font-medium leading-relaxed text-charcoal-600 tabular-nums dark:text-sage-300">
                     {limitedByWeekly
-                      ? `Daily left: ${formatMlRaw(effectiveDailyRemainingMl)} · Max buyable now: ${formatMlRaw(maxBuyableNowMl)} (limited by weekly cap).`
-                      : `Max buyable now: ${formatMlRaw(maxBuyableNowMl)} · Reverts to standard ${formatMlRaw(standardDailyCapMl)} tomorrow.`}
+                      ? tr(
+                          `Daily left: ${formatMlRaw(effectiveDailyRemainingMl)} · Max buyable now: ${formatMlRaw(maxBuyableNowMl)} (limited by weekly cap).`,
+                          `ದೈನಂದಿನ ಬಾಕಿ: ${formatMlRaw(effectiveDailyRemainingMl)} · ಈಗ ಖರೀದಿಸಬಹುದಾದ ಗರಿಷ್ಠ ಮಿತಿ: ${formatMlRaw(maxBuyableNowMl)} (ಸಾಪ್ತಾಹಿಕ ಮಿತಿಯಿಂದ ಸೀಮಿತ).`
+                        )
+                      : tr(
+                          `Max buyable now: ${formatMlRaw(maxBuyableNowMl)} · Reverts to standard ${formatMlRaw(standardDailyCapMl)} tomorrow.`,
+                          `ಈಗ ಖರೀದಿಸಬಹುದಾದ ಗರಿಷ್ಠ ಮಿತಿ: ${formatMlRaw(maxBuyableNowMl)} · ನಾಳೆ ಸಾಮಾನ್ಯ ${formatMlRaw(standardDailyCapMl)} ಕ್ಕೆ ಮರಳುತ್ತದೆ.`
+                        )}
                   </p>
                 ) : (
                   <p className="mt-2 text-[10px] leading-relaxed text-charcoal-500 dark:text-sage-300/75">
@@ -1219,7 +1351,7 @@ export function VerifyCustomerView({
                 {t('sk.authorizePurchase')}
               </h2>
               {isVerifiedSession && (
-                <span className="rounded-full border border-[#D8E2DC] bg-[#F1F5F2] px-2.5 py-0.5 text-[10px] font-bold tabular-nums text-[#0B3423] dark:border-charcoal-600 dark:bg-charcoal-800 dark:text-emerald-300">
+                <span className="rounded-full border border-[#D8E2DC] bg-[#F1F5F2] px-2.5 py-0.5 text-[10px] font-bold leading-snug tabular-nums text-[#0B3423] whitespace-normal break-words dark:border-charcoal-600 dark:bg-charcoal-800 dark:text-emerald-300">
                   {selectedPackLabel}
                 </span>
               )}
@@ -1236,7 +1368,7 @@ export function VerifyCustomerView({
                     const packs = RETAIL_PACKS.filter((p) => p.category === cat.id);
                     return (
                       <div key={cat.id} className="space-y-1.5">
-                        <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-charcoal-500 dark:text-sage-300">
+                        <div className="flex flex-wrap items-center justify-between gap-1 text-[10px] font-bold uppercase tracking-wider text-charcoal-500 dark:text-sage-300">
                           <span>{lang === 'kn' ? cat.labelKn : cat.labelEn}</span>
                           <span className="font-medium normal-case tracking-normal text-charcoal-400">
                             {cat.abvNote}
@@ -1277,9 +1409,7 @@ export function VerifyCustomerView({
                                 >
                                   {overLimit
                                     ? t('sk.overLimit')
-                                    : cat.id === 'spirits'
-                                      ? `${pack.eqMl} ml eq.`
-                                      : `${pack.eqMl} ml eq.`}
+                                    : `${pack.eqMl} ml ${tr('eq.', 'ಸಮಾನ')}`}
                                 </span>
                               </button>
                             );
@@ -1301,7 +1431,7 @@ export function VerifyCustomerView({
                     min="10"
                     step="10"
                     max="1800"
-                    placeholder="e.g. 60"
+                    placeholder={tr('e.g. 60', 'ಉದಾ. 60')}
                     value={customSpiritsMl}
                     onChange={(e) => setCustomSpiritsMl(e.target.value)}
                     className="w-24 rounded-lg border border-[#D6D3C8] bg-white px-2.5 py-1 text-right text-xs font-bold tabular-nums text-[#0B3423] dark:border-charcoal-600 dark:bg-charcoal-900 dark:text-cream-100"
@@ -1309,9 +1439,12 @@ export function VerifyCustomerView({
                 </div>
               </div>
             ) : (
-              <div className="mt-3 rounded-xl border border-[#E5E3DA] bg-[#FAF9F5] px-3.5 py-3 text-xs text-charcoal-600 dark:border-charcoal-700 dark:bg-charcoal-800/60 dark:text-sage-300">
+              <div className="mt-3 rounded-xl border border-[#E5E3DA] bg-[#FAF9F5] px-3.5 py-3 text-xs leading-relaxed text-charcoal-600 dark:border-charcoal-700 dark:bg-charcoal-800/60 dark:text-sage-300">
                 <Lock className="mr-1.5 inline h-3.5 w-3.5 text-charcoal-400" />
-                {t('sk.selectPack')} unlocks after Step 2 live face match succeeds (or physical Alt-ID check).
+                {tr(
+                  `${t('sk.selectPack')} unlocks after Step 2 live face match succeeds (or physical Alt-ID check).`,
+                  `ಹಂತ 2 ಲೈವ್ ಮುಖ ಹೊಂದಾಣಿಕೆ (ಅಥವಾ ಭೌತಿಕ ಪರ್ಯಾಯ ID ಪರಿಶೀಲನೆ) ಯಶಸ್ವಿಯಾದ ನಂತರ ${t('sk.selectPack')} ಅನ್‌ಲಾಕ್ ಆಗುತ್ತದೆ.`
+                )}
               </div>
             )}
 
@@ -1320,18 +1453,21 @@ export function VerifyCustomerView({
                 type="button"
                 disabled={!canAuthorize}
                 onClick={handleApprove}
-                className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-[#0B3423] px-5 py-3 text-xs font-bold text-white transition hover:bg-[#134631] disabled:cursor-not-allowed disabled:bg-[#C8CEC9] disabled:text-charcoal-600 dark:bg-marigold-400 dark:text-charcoal-950 dark:hover:bg-marigold-300 dark:disabled:bg-charcoal-700 dark:disabled:text-sage-400"
+                className="inline-flex min-h-[42px] w-full items-center justify-center gap-2 rounded-full bg-[#0B3423] px-5 py-3 text-center text-xs font-bold leading-snug text-white whitespace-normal break-words transition hover:bg-[#134631] disabled:cursor-not-allowed disabled:bg-[#C8CEC9] disabled:text-charcoal-600 dark:bg-marigold-400 dark:text-charcoal-950 dark:hover:bg-marigold-300 dark:disabled:bg-charcoal-700 dark:disabled:text-sage-400"
               >
-                <CheckCircle2 className="h-4 w-4" />
+                <CheckCircle2 className="h-4 w-4 shrink-0" />
                 {authorizing
                   ? t('sk.recordingSale')
                   : isOfflineAfterMatch
-                    ? `Save Offline (${formatMlRaw(selectedEqMl)} eq.)`
+                    ? tr(
+                        `Save Offline (${formatMlRaw(selectedEqMl)} eq.)`,
+                        `ಆಫ್‌ಲೈನ್‌ನಲ್ಲಿ ಉಳಿಸಿ (${formatMlRaw(selectedEqMl)} ಸಮಾನ)`
+                      )
                     : t('sk.approveRecord')}
               </button>
 
               {result.lockReason && (
-                <p className="flex items-start gap-1.5 text-[11px] font-semibold text-charcoal-600 dark:text-sage-300">
+                <p className="flex items-start gap-1.5 text-[11px] font-semibold leading-snug text-charcoal-600 dark:text-sage-300">
                   <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0 text-charcoal-400" />
                   <span>{result.lockReason}</span>
                 </p>
@@ -1340,7 +1476,7 @@ export function VerifyCustomerView({
               <button
                 type="button"
                 onClick={resetTerminal}
-                className="inline-flex w-full items-center justify-center gap-1.5 rounded-full border border-[#D6D3C8] bg-white px-5 py-2.5 text-xs font-semibold text-charcoal-700 transition hover:bg-[#F3F2EC] dark:border-charcoal-600 dark:bg-charcoal-800 dark:text-sage-200 dark:hover:bg-charcoal-700"
+                className="inline-flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-full border border-[#D6D3C8] bg-white px-5 py-2.5 text-center text-xs font-semibold leading-snug text-charcoal-700 whitespace-normal break-words transition hover:bg-[#F3F2EC] dark:border-charcoal-600 dark:bg-charcoal-800 dark:text-sage-200 dark:hover:bg-charcoal-700"
               >
                 {t('sk.clearTerminal')}
               </button>

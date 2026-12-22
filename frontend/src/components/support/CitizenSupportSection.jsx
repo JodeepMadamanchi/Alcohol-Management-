@@ -22,6 +22,16 @@ import {
   X,
 } from 'lucide-react';
 import { apiRequest } from '../../api/client';
+import {
+  translateBackendMessage,
+  translateDistrict,
+  translateStatus,
+  translateSupportText,
+  translateTimeWindow,
+  translateVerificationLabel,
+  translateZone,
+  useLanguage,
+} from '../../i18n';
 import { EmptyState, ErrorBanner, LoadingState, SuccessBanner } from '../ui/StateViews';
 import {
   AGE_BAND_OPTIONS,
@@ -43,23 +53,67 @@ import {
   saveCredentialLocally,
 } from './constants';
 
-function ReferralStatusBadge({ status }) {
-  const meta = REFERRAL_STATUS_META[status] || {
-    label: String(status || '').replace(/_/g, ' '),
-    cls: 'bg-sage-100 text-charcoal-700 dark:bg-charcoal-700 dark:text-sage-200',
+function translateMode(mode, lang) {
+  if (lang !== 'kn') return mode;
+  if (mode === 'anonymous') return 'ಅನಾಮಧೇಯ';
+  if (mode === 'confidential') return 'ಗೌಪ್ಯ';
+  return mode;
+}
+
+function translateContactMethod(method, lang) {
+  if (lang !== 'kn') return method;
+  const m = String(method || '').toLowerCase();
+  if (m === 'phone') return 'ದೂರವಾಣಿ';
+  if (m === 'email') return 'ಇಮೇಲ್';
+  if (m === 'sms') return 'ಎಸ್‌ಎಂಎಸ್';
+  return method;
+}
+
+function translateTimelineEvent(eventType, lang) {
+  if (lang !== 'kn') return String(eventType || '').replace(/_/g, ' ');
+  const map = {
+    created: 'ರಚಿಸಲಾಗಿದೆ',
+    acknowledged: 'ಸ್ವೀಕರಿಸಲಾಗಿದೆ',
+    in_progress: 'ಪ್ರಗತಿಯಲ್ಲಿದೆ',
+    support_offered: 'ಬೆಂಬಲ ನೀಡಲಾಗಿದೆ',
+    confirmed_received: 'ಬೆಂಬಲ ಸ್ವೀಕರಿಸಲಾಗಿದೆ',
+    needs_more_help: 'ಹೆಚ್ಚಿನ ಸಹಾಯ ಬೇಕು',
+    closed: 'ಮುಚ್ಚಲಾಗಿದೆ',
+    withdrawn: 'ಹಿಂತೆಗೆದುಕೊಳ್ಳಲಾಗಿದೆ',
+    healthcare_reply: 'ಆರೋಗ್ಯ ತಂಡದ ಪ್ರತಿಕ್ರಿಯೆ',
+    requester_follow_up: 'ವಿನಂತಿದಾರರ ಮುಂದುವರಿದ ಸಂದೇಶ',
+    contact_deleted: 'ಸಂಪರ್ಕ ವಿವರಗಳನ್ನು ಅಳಿಸಲಾಗಿದೆ',
+    feedback_submitted: 'ಪ್ರತಿಕ್ರಿಯೆ ಸಲ್ಲಿಸಲಾಗಿದೆ',
   };
+  return map[eventType] || String(eventType || '').replace(/_/g, ' ');
+}
+
+function ReferralStatusBadge({ status }) {
+  const { lang } = useLanguage();
+  const meta = REFERRAL_STATUS_META[status];
+  const label = meta
+    ? lang === 'kn'
+      ? meta.labelKn || translateStatus(status, lang)
+      : meta.label
+    : translateStatus(status, lang);
+  const cls =
+    meta?.cls || 'bg-sage-100 text-charcoal-700 dark:bg-charcoal-700 dark:text-sage-200';
   return (
-    <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${meta.cls}`}>
-      {meta.label}
+    <span className={`inline-flex items-center whitespace-normal break-words rounded-full px-2.5 py-0.5 text-[11px] font-semibold leading-snug ${cls}`}>
+      {label}
     </span>
   );
 }
 
 function StatusStepper({ status }) {
+  const { lang, tr } = useLanguage();
   if (status === 'withdrawn') {
     return (
-      <div className="rounded-xl border border-rose-300/60 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-800 dark:border-rose-900/60 dark:bg-rose-950/30 dark:text-rose-200">
-        This voluntary request was withdrawn. You can submit a new request anytime from the Support Directory.
+      <div className="rounded-xl border border-rose-300/60 bg-rose-50 px-3 py-2 text-xs font-medium leading-relaxed text-rose-800 dark:border-rose-900/60 dark:bg-rose-950/30 dark:text-rose-200">
+        {tr(
+          'This voluntary request was withdrawn. You can submit a new request anytime from the Support Directory.',
+          'ಈ ಸ್ವಯಂಪ್ರೇರಿತ ವಿನಂತಿಯನ್ನು ಹಿಂತೆಗೆದುಕೊಳ್ಳಲಾಗಿದೆ. ನೀವು ಬೆಂಬಲ ಡೈರೆಕ್ಟರಿಯಿಂದ ಯಾವಾಗ ಬೇಕಾದರೂ ಹೊಸ ವಿನಂತಿಯನ್ನು ಸಲ್ಲಿಸಬಹುದು.'
+        )}
       </div>
     );
   }
@@ -88,11 +142,11 @@ function StatusStepper({ status }) {
                 {idx + 1}
               </div>
               <div
-                className={`text-[10px] font-semibold leading-tight ${
+                className={`break-words text-[10px] font-semibold leading-tight ${
                   done ? 'text-forest-900 dark:text-cream-50' : 'text-charcoal-600/70 dark:text-sage-300/70'
                 }`}
               >
-                {step.label}
+                {lang === 'kn' ? step.labelKn || step.label : step.label}
               </div>
             </div>
           );
@@ -100,7 +154,10 @@ function StatusStepper({ status }) {
       </div>
       {status === 'needs_more_help' && (
         <div className="rounded-xl bg-amber-100/70 px-3 py-1.5 text-[11px] font-semibold text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
-          Additional help requested — awaiting follow-up from the healthcare support team.
+          {tr(
+            'Additional help requested — awaiting follow-up from the healthcare support team.',
+            'ಹೆಚ್ಚಿನ ಸಹಾಯ ಕೋರಲಾಗಿದೆ — ಆರೋಗ್ಯ ಬೆಂಬಲ ತಂಡದ ಪ್ರತಿಕ್ರಿಯೆಗಾಗಿ ಕಾಯಲಾಗುತ್ತಿದೆ.'
+          )}
         </div>
       )}
     </div>
@@ -108,6 +165,7 @@ function StatusStepper({ status }) {
 }
 
 export function CitizenSupportSection({ supportData, onOpenPrivacy }) {
+  const { lang, tr } = useLanguage();
   const [subTab, setSubTab] = useState('directory');
   const [dirLoading, setDirLoading] = useState(true);
   const [resources, setResources] = useState([]);
@@ -255,7 +313,9 @@ export function CitizenSupportSection({ supportData, onOpenPrivacy }) {
       setTrackCode(res.referral_code);
       setTrackPasscode(res.access_passcode);
       setSuccess(
-        `Request ${res.referral_code} created. Copy or download your one-time passcode below before closing the receipt.`
+        lang === 'kn'
+          ? `ವಿನಂತಿ ${res.referral_code} ರಚಿಸಲಾಗಿದೆ. ರಸೀದಿಯನ್ನು ಮುಚ್ಚುವ ಮೊದಲು ನಿಮ್ಮ ಏಕ-ಬಾರಿಯ ಪಾಸ್‌ಕೋಡ್ ಅನ್ನು ನಕಲಿಸಿ ಅಥವಾ ಡೌನ್‌ಲೋಡ್ ಮಾಡಿ.`
+          : `Request ${res.referral_code} created. Copy or download your one-time passcode below before closing the receipt.`
       );
     } catch (err) {
       setModalError(err.message || 'Could not submit request. Please review your entries.');
@@ -280,9 +340,17 @@ export function CitizenSupportSection({ supportData, onOpenPrivacy }) {
   const copyText = async (text, label) => {
     try {
       await navigator.clipboard.writeText(text);
-      setSuccess(`${label} copied to clipboard.`);
+      setSuccess(
+        lang === 'kn'
+          ? `${label} ಕ್ಲಿಪ್‌ಬೋರ್ಡ್‌ಗೆ ನಕಲಿಸಲಾಗಿದೆ.`
+          : `${label} copied to clipboard.`
+      );
     } catch {
-      setError(`Could not copy ${label}. Please select and copy it manually.`);
+      setError(
+        lang === 'kn'
+          ? `${label} ನಕಲಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ. ದಯವಿಟ್ಟು ಕೈಯಾರೆ ಆಯ್ಕೆಮಾಡಿ ನಕಲಿಸಿ.`
+          : `Could not copy ${label}. Please select and copy it manually.`
+      );
     }
   };
 
@@ -336,7 +404,12 @@ export function CitizenSupportSection({ supportData, onOpenPrivacy }) {
       });
       setTracked(res.referral);
       setFollowUpNote('');
-      setSuccess('Follow-up added to your private tracking timeline.');
+      setSuccess(
+        tr(
+          'Follow-up added to your private tracking timeline.',
+          'ನಿಮ್ಮ ಖಾಸಗಿ ಟ್ರ್ಯಾಕಿಂಗ್ ಸಮಯರೇಖೆಗೆ ಮುಂದುವರಿದ ಸಂದೇಶವನ್ನು ಸೇರಿಸಲಾಗಿದೆ.'
+        )
+      );
     } catch (err) {
       setError(err.message);
     } finally {
@@ -361,8 +434,14 @@ export function CitizenSupportSection({ supportData, onOpenPrivacy }) {
       setConfirmNote('');
       setSuccess(
         outcome === 'received'
-          ? 'Thank you for confirming. Optional feedback is now unlocked below.'
-          : 'Your request for additional help has been flagged for the healthcare support team.'
+          ? tr(
+              'Thank you for confirming. Optional feedback is now unlocked below.',
+              'ದೃಢೀಕರಿಸಿದ್ದಕ್ಕೆ ಧನ್ಯವಾದಗಳು. ಐಚ್ಛಿಕ ಪ್ರತಿಕ್ರಿಯೆ ಈಗ ಕೆಳಗೆ ಲಭ್ಯವಿದೆ.'
+            )
+          : tr(
+              'Your request for additional help has been flagged for the healthcare support team.',
+              'ಹೆಚ್ಚಿನ ಸಹಾಯಕ್ಕಾಗಿ ನಿಮ್ಮ ವಿನಂತಿಯನ್ನು ಆರೋಗ್ಯ ಬೆಂಬಲ ತಂಡಕ್ಕೆ ಕಳುಹಿಸಲಾಗಿದೆ.'
+            )
       );
     } catch (err) {
       setError(err.message);
@@ -384,7 +463,12 @@ export function CitizenSupportSection({ supportData, onOpenPrivacy }) {
         body: JSON.stringify(feedbackForm),
       });
       setTracked(res.referral);
-      setSuccess('Optional feedback recorded. Thank you for helping improve support quality.');
+      setSuccess(
+        tr(
+          'Optional feedback recorded. Thank you for helping improve support quality.',
+          'ಐಚ್ಛಿಕ ಪ್ರತಿಕ್ರಿಯೆ ದಾಖಲಾಗಿದೆ. ಬೆಂಬಲದ ಗುಣಮಟ್ಟವನ್ನು ಸುಧಾರಿಸಲು ಸಹಾಯ ಮಾಡಿದ್ದಕ್ಕೆ ಧನ್ಯವಾದಗಳು.'
+        )
+      );
     } catch (err) {
       setError(err.message);
     } finally {
@@ -403,7 +487,12 @@ export function CitizenSupportSection({ supportData, onOpenPrivacy }) {
         headers: { 'X-Referral-Passcode': activeCred.access_passcode },
       });
       setTracked(res.referral);
-      setSuccess('Your voluntary request has been withdrawn.');
+      setSuccess(
+        tr(
+          'Your voluntary request has been withdrawn.',
+          'ನಿಮ್ಮ ಸ್ವಯಂಪ್ರೇರಿತ ವಿನಂತಿಯನ್ನು ಹಿಂತೆಗೆದುಕೊಳ್ಳಲಾಗಿದೆ.'
+        )
+      );
     } catch (err) {
       setError(err.message);
     } finally {
@@ -422,7 +511,12 @@ export function CitizenSupportSection({ supportData, onOpenPrivacy }) {
         headers: { 'X-Referral-Passcode': activeCred.access_passcode },
       });
       setTracked(res.referral);
-      setSuccess('Your confidential contact information has been deleted from the server.');
+      setSuccess(
+        tr(
+          'Your confidential contact information has been deleted from the server.',
+          'ನಿಮ್ಮ ಗೌಪ್ಯ ಸಂಪರ್ಕ ಮಾಹಿತಿಯನ್ನು ಸರ್ವರ್‌ನಿಂದ ಅಳಿಸಲಾಗಿದೆ.'
+        )
+      );
     } catch (err) {
       setError(err.message);
     } finally {
@@ -435,24 +529,28 @@ export function CitizenSupportSection({ supportData, onOpenPrivacy }) {
   return (
     <div className="space-y-5">
       {/* Simulated directory banner */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-forest-600/30 bg-sage-50 px-4 py-3 text-xs text-forest-900 dark:border-forest-500/40 dark:bg-forest-900/30 dark:text-sage-100">
-        <div className="flex items-start gap-2.5">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-forest-600/30 bg-sage-50 px-4 py-3 text-xs leading-relaxed text-forest-900 dark:border-forest-500/40 dark:bg-forest-900/30 dark:text-sage-100">
+        <div className="flex min-w-0 flex-1 items-start gap-2.5">
           <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-forest-700 dark:text-marigold-300" />
           <span>
-            <strong>Simulated Demo Support System:</strong> All listings, contacts, and tracking
-            records are fictional demo data — never linked to your purchase history, risk scores, or
-            regulatory decisions.
+            <strong>{tr('Simulated Demo Support System:', 'ಪ್ರದರ್ಶನ ಬೆಂಬಲ ವ್ಯವಸ್ಥೆ:')}</strong>{' '}
+            {tr(
+              'All listings, contacts, and tracking records are fictional demo data — never linked to your purchase history or regulatory decisions.',
+              'ಎಲ್ಲಾ ಪಟ್ಟಿಗಳು, ಸಂಪರ್ಕಗಳು ಮತ್ತು ಟ್ರ್ಯಾಕಿಂಗ್ ದಾಖಲೆಗಳು ಕಾಲ್ಪನಿಕ ಪ್ರದರ್ಶನ ಡೇಟಾ ಆಗಿವೆ — ಇವುಗಳನ್ನು ಎಂದಿಗೂ ನಿಮ್ಮ ಖರೀದಿ ಇತಿಹಾಸ ಅಥವಾ ನಿಯಂತ್ರಣ ನಿರ್ಧಾರಗಳೊಂದಿಗೆ ಜೋಡಿಸಲಾಗುವುದಿಲ್ಲ.'
+            )}
           </span>
         </div>
-        <span className="civic-pill text-[10px]">Fictional Prototype</span>
+        <span className="civic-pill whitespace-normal break-words text-[10px] leading-snug">
+          {tr('Fictional Prototype', 'ಕಾಲ್ಪನಿಕ ಮಾದರಿ')}
+        </span>
       </div>
 
       {/* Sub-navigation */}
       <div className="flex flex-wrap gap-2">
         {[
-          { id: 'directory', label: 'Support Directory', icon: BookOpen },
-          { id: 'track', label: 'Track My Requests', icon: KeyRound },
-          { id: 'wellness', label: 'Optional Wellness Tips', icon: Sparkles },
+          { id: 'directory', label: tr('Support Directory', 'ಬೆಂಬಲ ಡೈರೆಕ್ಟರಿ'), icon: BookOpen },
+          { id: 'track', label: tr('Track My Requests', 'ನನ್ನ ವಿನಂತಿಗಳನ್ನು ಟ್ರ್ಯಾಕ್ ಮಾಡಿ'), icon: KeyRound },
+          { id: 'wellness', label: tr('Optional Wellness Tips', 'ಐಚ್ಛಿಕ ಆರೋಗ್ಯ ಸಲಹೆಗಳು'), icon: Sparkles },
         ].map((item) => {
           const Icon = item.icon;
           const active = subTab === item.id;
@@ -461,20 +559,23 @@ export function CitizenSupportSection({ supportData, onOpenPrivacy }) {
               key={item.id}
               type="button"
               onClick={() => setSubTab(item.id)}
-              className={`inline-flex items-center gap-2 rounded-full px-4 py-2 text-xs font-semibold transition ${
+              className={`inline-flex items-center gap-2 whitespace-normal break-words rounded-full px-4 py-2 text-xs font-semibold leading-snug transition ${
                 active
                   ? 'bg-forest-900 text-cream-50 dark:bg-marigold-400 dark:text-charcoal-950'
                   : 'border border-sage-200 bg-cream-50 text-charcoal-600 hover:bg-sage-100 dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-sage-200'
               }`}
             >
-              <Icon className="h-3.5 w-3.5" />
+              <Icon className="h-3.5 w-3.5 shrink-0" />
               {item.label}
             </button>
           );
         })}
       </div>
 
-      <ErrorBanner message={error} onRetry={subTab === 'directory' ? loadDirectory : undefined} />
+      <ErrorBanner
+        message={error ? translateBackendMessage(error, lang) : ''}
+        onRetry={subTab === 'directory' ? loadDirectory : undefined}
+      />
       <SuccessBanner message={success} onDismiss={() => setSuccess('')} />
 
       {/* One-time passcode receipt card */}
@@ -483,19 +584,21 @@ export function CitizenSupportSection({ supportData, onOpenPrivacy }) {
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
               <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-marigold-600 dark:text-marigold-300">
-                <KeyRound className="h-3.5 w-3.5" />
-                One-Time Tracking Receipt · Save Now
+                <KeyRound className="h-3.5 w-3.5 shrink-0" />
+                {tr('One-Time Tracking Receipt · Save Now', 'ಏಕ-ಬಾರಿಯ ಟ್ರ್ಯಾಕಿಂಗ್ ರಸೀದಿ · ಈಗಲೇ ಉಳಿಸಿ')}
               </div>
               <h3 className="mt-1 text-base font-extrabold text-forest-900 dark:text-cream-50">
-                {receipt.resource_title} ({receipt.referral_mode === 'anonymous' ? 'Anonymous' : 'Confidential'})
+                {receipt.resource_title} ({translateMode(receipt.referral_mode, lang)})
               </h3>
-              <p className="mt-1 text-xs text-charcoal-600 dark:text-sage-200">{receipt.note}</p>
+              <p className="mt-1 text-xs leading-relaxed text-charcoal-600 dark:text-sage-200">
+                {translateBackendMessage(receipt.note, lang)}
+              </p>
             </div>
             <button
               type="button"
               onClick={() => setReceipt(null)}
               className="rounded-lg p-1 text-charcoal-600 hover:bg-sage-100 dark:text-sage-300 dark:hover:bg-charcoal-700"
-              aria-label="Dismiss receipt"
+              aria-label={tr('Dismiss receipt', 'ರಸೀದಿಯನ್ನು ಮುಚ್ಚಿ')}
             >
               <X className="h-4 w-4" />
             </button>
@@ -504,25 +607,25 @@ export function CitizenSupportSection({ supportData, onOpenPrivacy }) {
           <div className="mt-4 grid gap-3 sm:grid-cols-2">
             <div className="rounded-xl border border-sage-200 bg-white p-3 dark:border-charcoal-600 dark:bg-charcoal-900">
               <div className="text-[10px] font-semibold uppercase tracking-wider text-charcoal-600 dark:text-sage-300">
-                Referral Code
+                {tr('Referral Code', 'ಶಿಫಾರಸು ಕೋಡ್')}
               </div>
-              <div className="mt-1 flex items-center justify-between gap-2">
+              <div className="mt-1 flex flex-wrap items-center justify-between gap-2">
                 <span className="font-mono text-sm font-bold">{receipt.referral_code}</span>
                 <button
                   type="button"
-                  onClick={() => copyText(receipt.referral_code, 'Referral code')}
-                  className="inline-flex items-center gap-1 rounded-lg border border-sage-200 px-2 py-1 text-[11px] font-semibold hover:bg-sage-50 dark:border-charcoal-600 dark:hover:bg-charcoal-800"
+                  onClick={() => copyText(receipt.referral_code, tr('Referral code', 'ಶಿಫಾರಸು ಕೋಡ್'))}
+                  className="inline-flex items-center gap-1 whitespace-normal break-words rounded-lg border border-sage-200 px-2 py-1 text-[11px] font-semibold leading-snug hover:bg-sage-50 dark:border-charcoal-600 dark:hover:bg-charcoal-800"
                 >
-                  <Copy className="h-3 w-3" /> Copy
+                  <Copy className="h-3 w-3 shrink-0" /> {tr('Copy', 'ನಕಲಿಸಿ')}
                 </button>
               </div>
             </div>
 
             <div className="rounded-xl border border-sage-200 bg-white p-3 dark:border-charcoal-600 dark:bg-charcoal-900">
               <div className="text-[10px] font-semibold uppercase tracking-wider text-charcoal-600 dark:text-sage-300">
-                One-Time Access Passcode
+                {tr('One-Time Access Passcode', 'ಏಕ-ಬಾರಿಯ ಪ್ರವೇಶ ಪಾಸ್‌ಕೋಡ್')}
               </div>
-              <div className="mt-1 flex items-center justify-between gap-2">
+              <div className="mt-1 flex flex-wrap items-center justify-between gap-2">
                 <span className="font-mono text-sm font-bold">
                   {showPasscodeInReceipt ? receipt.access_passcode : '••••-••••-••••-••••'}
                 </span>
@@ -531,16 +634,16 @@ export function CitizenSupportSection({ supportData, onOpenPrivacy }) {
                     type="button"
                     onClick={() => setShowPasscodeInReceipt((v) => !v)}
                     className="rounded-lg border border-sage-200 p-1 hover:bg-sage-50 dark:border-charcoal-600"
-                    aria-label="Toggle passcode visibility"
+                    aria-label={tr('Toggle passcode visibility', 'ಪಾಸ್‌ಕೋಡ್ ಗೋಚರತೆ ಬದಲಾಯಿಸಿ')}
                   >
                     {showPasscodeInReceipt ? <EyeOff className="h-3 w-3" /> : <Eye className="h-3 w-3" />}
                   </button>
                   <button
                     type="button"
-                    onClick={() => copyText(receipt.access_passcode, 'Access passcode')}
-                    className="inline-flex items-center gap-1 rounded-lg border border-sage-200 px-2 py-1 text-[11px] font-semibold hover:bg-sage-50 dark:border-charcoal-600 dark:hover:bg-charcoal-800"
+                    onClick={() => copyText(receipt.access_passcode, tr('Access passcode', 'ಪ್ರವೇಶ ಪಾಸ್‌ಕೋಡ್'))}
+                    className="inline-flex items-center gap-1 whitespace-normal break-words rounded-lg border border-sage-200 px-2 py-1 text-[11px] font-semibold leading-snug hover:bg-sage-50 dark:border-charcoal-600 dark:hover:bg-charcoal-800"
                   >
-                    <Copy className="h-3 w-3" /> Copy
+                    <Copy className="h-3 w-3 shrink-0" /> {tr('Copy', 'ನಕಲಿಸಿ')}
                   </button>
                 </div>
               </div>
@@ -553,40 +656,47 @@ export function CitizenSupportSection({ supportData, onOpenPrivacy }) {
               onClick={() =>
                 copyText(
                   `Referral Code: ${receipt.referral_code}\nAccess Passcode: ${receipt.access_passcode}`,
-                  'Tracking credentials'
+                  tr('Tracking credentials', 'ಟ್ರ್ಯಾಕಿಂಗ್ ವಿವರಗಳು')
                 )
               }
-              className="btn-secondary px-4 py-2 text-xs"
+              className="btn-secondary whitespace-normal break-words px-4 py-2 text-xs leading-snug"
             >
-              <Copy className="h-3.5 w-3.5" /> Copy Both
+              <Copy className="h-3.5 w-3.5 shrink-0" /> {tr('Copy Both', 'ಎರಡನ್ನೂ ನಕಲಿಸಿ')}
             </button>
             <button
               type="button"
               onClick={() => downloadReceiptFile(receipt)}
-              className="btn-secondary px-4 py-2 text-xs"
+              className="btn-secondary whitespace-normal break-words px-4 py-2 text-xs leading-snug"
             >
-              <Download className="h-3.5 w-3.5" /> Download Receipt (.txt)
+              <Download className="h-3.5 w-3.5 shrink-0" /> {tr('Download Receipt (.txt)', 'ರಸೀದಿ ಡೌನ್‌ಲೋಡ್ (.txt)')}
             </button>
             <button
               type="button"
               onClick={() => fetchTracked(receipt.referral_code, receipt.access_passcode)}
-              className="btn-primary px-4 py-2 text-xs"
+              className="btn-primary whitespace-normal break-words px-4 py-2 text-xs leading-snug"
             >
-              Track Now
+              {tr('Track Now', 'ಈಗ ಟ್ರ್ಯಾಕ್ ಮಾಡಿ')}
             </button>
           </div>
 
-          <label className="mt-4 flex items-start gap-2.5 rounded-xl border border-amber-300/60 bg-amber-50/70 p-3 text-xs text-amber-950 dark:border-amber-800/60 dark:bg-amber-950/30 dark:text-amber-100">
+          <label className="mt-4 flex items-start gap-2.5 rounded-xl border border-amber-300/60 bg-amber-50/70 p-3 text-xs leading-relaxed text-amber-950 dark:border-amber-800/60 dark:bg-amber-950/30 dark:text-amber-100">
             <input
               type="checkbox"
               checked={saveReceiptInBrowser}
               onChange={(e) => handleToggleSaveReceipt(e.target.checked)}
-              className="mt-0.5 h-4 w-4 rounded accent-forest-700"
+              className="mt-0.5 h-4 w-4 shrink-0 rounded accent-forest-700"
             />
             <span>
-              <strong>Optional: Save credential in this browser only (off by default).</strong>{' '}
-              Shared-device warning: anyone using this browser profile could view saved codes. Do
-              not enable on public or shared computers. Never synced to your CiviTrack account.
+              <strong>
+                {tr(
+                  'Optional: Save credential in this browser only (off by default).',
+                  'ಐಚ್ಛಿಕ: ಈ ಬ್ರೌಸರ್‌ನಲ್ಲಿ ಮಾತ್ರ ಉಳಿಸಿ (ಪೂರ್ವನಿಯೋಜಿತವಾಗಿ ಆಫ್ ಆಗಿದೆ).'
+                )}
+              </strong>{' '}
+              {tr(
+                'Shared-device warning: anyone using this browser profile could view saved codes. Do not enable on public or shared computers. Never synced to your CiviTrack account.',
+                'ಹಂಚಿದ-ಸಾಧನ ಎಚ್ಚರಿಕೆ: ಈ ಬ್ರೌಸರ್ ಪ್ರೊಫೈಲ್ ಬಳಸುವ ಯಾರಾದರೂ ಉಳಿಸಿದ ಕೋಡ್‌ಗಳನ್ನು ನೋಡಬಹುದು. ಸಾರ್ವಜನಿಕ ಅಥವಾ ಹಂಚಿದ ಕಂಪ್ಯೂಟರ್‌ಗಳಲ್ಲಿ ಸಕ್ರಿಯಗೊಳಿಸಬೇಡಿ. ನಿಮ್ಮ CiviTrack ಖಾತೆಗೆ ಎಂದಿಗೂ ಸಿಂಕ್ ಆಗುವುದಿಲ್ಲ.'
+              )}
             </span>
           </label>
         </div>
@@ -597,13 +707,22 @@ export function CitizenSupportSection({ supportData, onOpenPrivacy }) {
         <div className="space-y-4">
           <div className="civic-card space-y-3 p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
+              <div className="min-w-0 flex-1">
                 <h2 className="text-base font-extrabold text-forest-900 dark:text-cream-50">
-                  Shared Support Directory (Demo Verified Services)
+                  {tr(
+                    'Shared Support Directory (Demo Verified Services)',
+                    'ಹಂಚಿದ ಬೆಂಬಲ ಡೈರೆಕ್ಟರಿ (ಪ್ರದರ್ಶನ ದೃಢೀಕೃತ ಸೇವೆಗಳು)'
+                  )}
                 </h2>
-                <p className="text-xs text-charcoal-600 dark:text-sage-300">{dirDisclaimer}</p>
+                <p className="text-xs leading-relaxed text-charcoal-600 dark:text-sage-300">
+                  {translateBackendMessage(dirDisclaimer, lang)}
+                </p>
               </div>
-              <span className="civic-pill text-[10px]">{resources.length} Active Demo Verified</span>
+              <span className="civic-pill whitespace-normal break-words text-[10px] leading-snug">
+                {lang === 'kn'
+                  ? `${resources.length} ಸಕ್ರಿಯ ಪ್ರದರ್ಶನ ದೃಢೀಕೃತ`
+                  : `${resources.length} Active Demo Verified`}
+              </span>
             </div>
 
             <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
@@ -613,7 +732,7 @@ export function CitizenSupportSection({ supportData, onOpenPrivacy }) {
                   type="text"
                   value={dirFilters.search}
                   onChange={(e) => setDirFilters((p) => ({ ...p, search: e.target.value }))}
-                  placeholder="Search services..."
+                  placeholder={tr('Search services...', 'ಸೇವೆಗಳನ್ನು ಹುಡುಕಿ...')}
                   className="w-full rounded-xl border border-sage-200 bg-white py-2 pl-8 pr-3 text-xs dark:border-charcoal-600 dark:bg-charcoal-900"
                 />
               </div>
@@ -622,10 +741,10 @@ export function CitizenSupportSection({ supportData, onOpenPrivacy }) {
                 onChange={(e) => setDirFilters((p) => ({ ...p, category: e.target.value }))}
                 className="rounded-xl border border-sage-200 bg-white px-3 py-2 text-xs dark:border-charcoal-600 dark:bg-charcoal-900"
               >
-                <option value="">All Categories</option>
+                <option value="">{tr('All Categories', 'ಎಲ್ಲಾ ವರ್ಗಗಳು')}</option>
                 {SUPPORT_CATEGORIES.map((c) => (
                   <option key={c.value} value={c.value}>
-                    {c.label}
+                    {lang === 'kn' ? c.labelKn || c.label : c.label}
                   </option>
                 ))}
               </select>
@@ -634,10 +753,10 @@ export function CitizenSupportSection({ supportData, onOpenPrivacy }) {
                 onChange={(e) => setDirFilters((p) => ({ ...p, district: e.target.value }))}
                 className="rounded-xl border border-sage-200 bg-white px-3 py-2 text-xs dark:border-charcoal-600 dark:bg-charcoal-900"
               >
-                <option value="All">All Districts</option>
+                <option value="All">{tr('All Districts', 'ಎಲ್ಲಾ ಜಿಲ್ಲೆಗಳು')}</option>
                 {districts.map((d) => (
                   <option key={d} value={d}>
-                    {d}
+                    {translateDistrict(d, lang)}
                   </option>
                 ))}
               </select>
@@ -646,10 +765,10 @@ export function CitizenSupportSection({ supportData, onOpenPrivacy }) {
                 onChange={(e) => setDirFilters((p) => ({ ...p, service_mode: e.target.value }))}
                 className="rounded-xl border border-sage-200 bg-white px-3 py-2 text-xs dark:border-charcoal-600 dark:bg-charcoal-900"
               >
-                <option value="">All Modes</option>
+                <option value="">{tr('All Modes', 'ಎಲ್ಲಾ ವಿಧಾನಗಳು')}</option>
                 {SERVICE_MODES.map((m) => (
                   <option key={m.value} value={m.value}>
-                    {m.label}
+                    {lang === 'kn' ? m.labelKn || m.label : m.label}
                   </option>
                 ))}
               </select>
@@ -657,11 +776,14 @@ export function CitizenSupportSection({ supportData, onOpenPrivacy }) {
           </div>
 
           {dirLoading ? (
-            <LoadingState label="Loading shared Support Directory..." />
+            <LoadingState label={tr('Loading shared Support Directory...', 'ಹಂಚಿದ ಬೆಂಬಲ ಡೈರೆಕ್ಟರಿ ಲೋಡ್ ಆಗುತ್ತಿದೆ...')} />
           ) : resources.length === 0 ? (
             <EmptyState
-              title="No matching Demo Verified services"
-              description="Try clearing your search or category filter."
+              title={tr('No matching Demo Verified services', 'ಹೊಂದುವ ಪ್ರದರ್ಶನ ದೃಢೀಕೃತ ಸೇವೆಗಳಿಲ್ಲ')}
+              description={tr(
+                'Try clearing your search or category filter.',
+                'ನಿಮ್ಮ ಹುಡುಕಾಟ ಅಥವಾ ವರ್ಗ ಫಿಲ್ಟರ್ ತೆರವುಗೊಳಿಸಿ ಪ್ರಯತ್ನಿಸಿ.'
+              )}
             />
           ) : (
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -669,43 +791,47 @@ export function CitizenSupportSection({ supportData, onOpenPrivacy }) {
                 <div key={res.id} className="civic-card flex flex-col justify-between p-5">
                   <div>
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="civic-pill text-[10px] capitalize">
-                        {labelFor(SUPPORT_CATEGORIES, res.category)}
+                      <span className="civic-pill whitespace-normal break-words text-[10px] leading-snug">
+                        {labelFor(SUPPORT_CATEGORIES, res.category, lang)}
                       </span>
-                      <span className="inline-flex items-center gap-1 rounded-full bg-sage-100 px-2 py-0.5 text-[10px] font-semibold text-forest-800 dark:bg-forest-900/60 dark:text-sage-200">
-                        <BadgeCheck className="h-3 w-3" />
-                        {res.verification_label}
+                      <span className="inline-flex items-center gap-1 whitespace-normal break-words rounded-full bg-sage-100 px-2 py-0.5 text-[10px] font-semibold leading-snug text-forest-800 dark:bg-forest-900/60 dark:text-sage-200">
+                        <BadgeCheck className="h-3 w-3 shrink-0" />
+                        {translateVerificationLabel(res.verification_label, lang)}
                       </span>
-                      <span className="rounded-full bg-cream-200 px-2 py-0.5 text-[10px] font-semibold text-charcoal-700 dark:bg-charcoal-700 dark:text-sage-200">
-                        {labelFor(COST_TYPES, res.cost_type)}
+                      <span className="whitespace-normal break-words rounded-full bg-cream-200 px-2 py-0.5 text-[10px] font-semibold leading-snug text-charcoal-700 dark:bg-charcoal-700 dark:text-sage-200">
+                        {labelFor(COST_TYPES, res.cost_type, lang)}
                       </span>
                     </div>
 
                     <h3 className="mt-3 text-base font-bold text-forest-900 dark:text-cream-50">
-                      {res.title}
+                      {translateSupportText(res.title, lang)}
                     </h3>
                     <p className="mt-1.5 text-xs leading-relaxed text-charcoal-600 dark:text-sage-200/85">
-                      {res.description}
+                      {translateSupportText(res.description, lang)}
                     </p>
 
-                    <div className="mt-3 space-y-1 text-[11px] text-charcoal-600 dark:text-sage-300">
+                    <div className="mt-3 space-y-1 text-[11px] leading-relaxed text-charcoal-600 dark:text-sage-300">
                       <div>
-                        <strong>Area:</strong> {res.district}
-                        {res.zone ? ` · ${res.zone}` : ''}
+                        <strong>{tr('Area:', 'ಪ್ರದೇಶ:')}</strong> {translateDistrict(res.district, lang)}
+                        {res.zone ? ` · ${translateZone(res.zone, lang)}` : ''}
                       </div>
                       <div>
-                        <strong>Mode:</strong> {labelFor(SERVICE_MODES, res.service_mode)} ·{' '}
-                        <strong>Hours:</strong> {res.availability_hours}
+                        <strong>{tr('Mode:', 'ವಿಧಾನ:')}</strong> {labelFor(SERVICE_MODES, res.service_mode, lang)} ·{' '}
+                        <strong>{tr('Hours:', 'ಸಮಯ:')}</strong> {translateSupportText(res.availability_hours, lang)}
                       </div>
                       {res.languages?.length > 0 && (
                         <div>
-                          <strong>Languages:</strong> {res.languages.join(', ')}
+                          <strong>{tr('Languages:', 'ಭಾಷೆಗಳು:')}</strong>{' '}
+                          {res.languages.map((l) => translateSupportText(l, lang)).join(', ')}
                         </div>
                       )}
                       <div className="rounded-lg bg-sage-50 p-2 font-medium text-forest-800 dark:bg-charcoal-900 dark:text-sage-200">
                         {String(res.title || '').includes('Digital Self-Limit')
-                          ? 'Self-guided digital resource (available directly in Optional Wellness Tips).'
-                          : res.contact_info}
+                          ? tr(
+                              'Self-guided digital resource (available directly in Optional Wellness Tips).',
+                              'ಸ್ವಯಂ-ಮಾರ್ಗದರ್ಶಿತ ಡಿಜಿಟಲ್ ಸಂಪನ್ಮೂಲ (ಐಚ್ಛಿಕ ಆರೋಗ್ಯ ಸಲಹೆಗಳಲ್ಲಿ ನೇರವಾಗಿ ಲಭ್ಯವಿದೆ).'
+                            )
+                          : translateSupportText(res.contact_info, lang)}
                       </div>
                     </div>
                   </div>
@@ -714,19 +840,19 @@ export function CitizenSupportSection({ supportData, onOpenPrivacy }) {
                     <button
                       type="button"
                       onClick={() => setSubTab('wellness')}
-                      className="btn-primary mt-4 w-full py-2.5 text-xs"
+                      className="btn-primary mt-4 w-full whitespace-normal break-words py-2.5 text-xs leading-snug"
                     >
-                      <Sparkles className="h-3.5 w-3.5" />
-                      Open Self-Help Guide
+                      <Sparkles className="h-3.5 w-3.5 shrink-0" />
+                      {tr('Open Self-Help Guide', 'ಸ್ವಯಂ-ಸಹಾಯ ಮಾರ್ಗದರ್ಶಿ ತೆರೆಯಿರಿ')}
                     </button>
                   ) : (
                     <button
                       type="button"
                       onClick={() => openRequestModal(res)}
-                      className="btn-primary mt-4 w-full py-2.5 text-xs"
+                      className="btn-primary mt-4 w-full whitespace-normal break-words py-2.5 text-xs leading-snug"
                     >
-                      <HeartHandshake className="h-3.5 w-3.5" />
-                      Request Support (Anonymous / Confidential)
+                      <HeartHandshake className="h-3.5 w-3.5 shrink-0" />
+                      {tr('Request Support (Anonymous / Confidential)', 'ಬೆಂಬಲ ಕೋರಿ (ಅನಾಮಧೇಯ / ಗೌಪ್ಯ)')}
                     </button>
                   )}
                 </div>
@@ -742,13 +868,16 @@ export function CitizenSupportSection({ supportData, onOpenPrivacy }) {
           <div className="space-y-4 lg:col-span-4">
             <form onSubmit={handleTrackSubmit} className="civic-card space-y-3.5 p-5">
               <h2 className="text-base font-extrabold text-forest-900 dark:text-cream-50">
-                Track a Request
+                {tr('Track a Request', 'ವಿನಂತಿಯನ್ನು ಟ್ರ್ಯಾಕ್ ಮಾಡಿ')}
               </h2>
-              <p className="text-xs text-charcoal-600 dark:text-sage-300">
-                Enter your referral code and one-time passcode. No citizen account link is used.
+              <p className="text-xs leading-relaxed text-charcoal-600 dark:text-sage-300">
+                {tr(
+                  'Enter your referral code and one-time passcode. No citizen account link is used.',
+                  'ನಿಮ್ಮ ಶಿಫಾರಸು ಕೋಡ್ ಮತ್ತು ಏಕ-ಬಾರಿಯ ಪಾಸ್‌ಕೋಡ್ ನಮೂದಿಸಿ. ಯಾವುದೇ ನಾಗರಿಕ ಖಾತೆ ಲಿಂಕ್ ಬಳಸುವುದಿಲ್ಲ.'
+                )}
               </p>
               <div>
-                <label className="mb-1 block text-xs font-semibold">Referral Code</label>
+                <label className="mb-1 block text-xs font-semibold">{tr('Referral Code', 'ಶಿಫಾರಸು ಕೋಡ್')}</label>
                 <input
                   type="text"
                   required
@@ -759,7 +888,7 @@ export function CitizenSupportSection({ supportData, onOpenPrivacy }) {
                 />
               </div>
               <div>
-                <label className="mb-1 block text-xs font-semibold">Access Passcode</label>
+                <label className="mb-1 block text-xs font-semibold">{tr('Access Passcode', 'ಪ್ರವೇಶ ಪಾಸ್‌ಕೋಡ್')}</label>
                 <div className="relative">
                   <input
                     type={showTrackPasscode ? 'text' : 'password'}
@@ -773,40 +902,48 @@ export function CitizenSupportSection({ supportData, onOpenPrivacy }) {
                     type="button"
                     onClick={() => setShowTrackPasscode((v) => !v)}
                     className="absolute right-2.5 top-2 text-charcoal-600 hover:text-forest-900 dark:text-sage-300"
-                    aria-label={showTrackPasscode ? 'Hide access passcode' : 'Show access passcode'}
+                    aria-label={showTrackPasscode ? tr('Hide access passcode', 'ಪಾಸ್‌ಕೋಡ್ ಮರೆಮಾಡಿ') : tr('Show access passcode', 'ಪಾಸ್‌ಕೋಡ್ ತೋರಿಸಿ')}
                   >
                     {showTrackPasscode ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
                   </button>
                 </div>
               </div>
-              <button type="submit" disabled={trackingLoading} className="btn-primary w-full py-2.5 text-xs">
-                {trackingLoading ? 'Checking...' : 'Open Private Tracking Timeline'}
+              <button
+                type="submit"
+                disabled={trackingLoading}
+                className="btn-primary w-full whitespace-normal break-words py-2.5 text-xs leading-snug"
+              >
+                {trackingLoading
+                  ? tr('Checking...', 'ಪರಿಶೀಲಿಸಲಾಗುತ್ತಿದೆ...')
+                  : tr('Open Private Tracking Timeline', 'ಖಾಸಗಿ ಟ್ರ್ಯಾಕಿಂಗ್ ಸಮಯರೇಖೆ ತೆರೆಯಿರಿ')}
               </button>
             </form>
 
             {/* Optional browser-local credentials */}
             <div className="civic-card p-4">
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="text-xs font-bold uppercase tracking-wider text-forest-900 dark:text-cream-50">
-                  Saved in This Browser ({savedCreds.length})
+                  {tr('Saved in This Browser', 'ಈ ಬ್ರೌಸರ್‌ನಲ್ಲಿ ಉಳಿಸಲಾಗಿದೆ')} ({savedCreds.length})
                 </h3>
                 {savedCreds.length > 0 && (
                   <button
                     type="button"
                     onClick={() => setSavedCreds(clearAllSavedCredentials())}
-                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-rose-700 hover:underline dark:text-rose-300"
+                    className="inline-flex items-center gap-1 whitespace-normal break-words text-[11px] font-semibold text-rose-700 hover:underline dark:text-rose-300"
                   >
-                    <Trash2 className="h-3 w-3" /> Clear All
+                    <Trash2 className="h-3 w-3 shrink-0" /> {tr('Clear All', 'ಎಲ್ಲಾ ತೆರವುಗೊಳಿಸಿ')}
                   </button>
                 )}
               </div>
-              <p className="mt-1 text-[11px] text-charcoal-600 dark:text-sage-300">
-                Opt-in only (disabled by default). Stored locally on this device — avoid on shared
-                computers.
+              <p className="mt-1 text-[11px] leading-relaxed text-charcoal-600 dark:text-sage-300">
+                {tr(
+                  'Opt-in only (disabled by default). Stored locally on this device — avoid on shared computers.',
+                  'ಸ್ವಯಂಪ್ರೇರಿತ ಆಯ್ಕೆ ಮಾತ್ರ (ಪೂರ್ವನಿಯೋಜಿತವಾಗಿ ಆಫ್). ಈ ಸಾಧನದಲ್ಲಿ ಮಾತ್ರ ಸ್ಥಳೀಯವಾಗಿ ಉಳಿಸಲಾಗಿದೆ — ಹಂಚಿದ ಕಂಪ್ಯೂಟರ್‌ಗಳಲ್ಲಿ ಬಳಸಬೇಡಿ.'
+                )}
               </p>
               {savedCreds.length === 0 ? (
                 <p className="mt-3 text-xs text-charcoal-600/80 dark:text-sage-300/75">
-                  No credentials saved in this browser.
+                  {tr('No credentials saved in this browser.', 'ಈ ಬ್ರೌಸರ್‌ನಲ್ಲಿ ಯಾವುದೇ ವಿವರಗಳನ್ನು ಉಳಿಸಲಾಗಿಲ್ಲ.')}
                 </p>
               ) : (
                 <div className="mt-3 space-y-2">
@@ -825,15 +962,15 @@ export function CitizenSupportSection({ supportData, onOpenPrivacy }) {
                         className="text-left hover:underline"
                       >
                         <div className="font-mono font-bold">{item.referral_code}</div>
-                        <div className="text-[10px] capitalize text-charcoal-600 dark:text-sage-300">
-                          {item.referral_mode} · {item.resource_title || 'Support Service'}
+                        <div className="text-[10px] text-charcoal-600 dark:text-sage-300">
+                          {translateMode(item.referral_mode, lang)} · {item.resource_title || tr('Support Service', 'ಬೆಂಬಲ ಸೇವೆ')}
                         </div>
                       </button>
                       <button
                         type="button"
                         onClick={() => setSavedCreds(removeSavedCredential(item.referral_code))}
                         className="rounded p-1 text-rose-600 hover:bg-rose-50 dark:text-rose-300"
-                        aria-label={`Remove ${item.referral_code}`}
+                        aria-label={`${tr('Remove', 'ತೆಗೆದುಹಾಕಿ')} ${item.referral_code}`}
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                       </button>
@@ -849,32 +986,40 @@ export function CitizenSupportSection({ supportData, onOpenPrivacy }) {
                 <button
                   type="button"
                   onClick={() => setShowDemoCreds((v) => !v)}
-                  className="flex w-full items-center justify-between text-left text-xs font-bold text-forest-800 dark:text-marigold-300"
+                  className="flex w-full items-center justify-between gap-2 text-left text-xs font-bold leading-snug text-forest-800 dark:text-marigold-300"
                 >
-                  <span>Try Fictional Demo Tracking Credentials</span>
+                  <span>
+                    {tr(
+                      'Try Fictional Demo Tracking Credentials',
+                      'ಕಾಲ್ಪನಿಕ ಪ್ರದರ್ಶನ ಟ್ರ್ಯಾಕಿಂಗ್ ವಿವರಗಳನ್ನು ಪ್ರಯತ್ನಿಸಿ'
+                    )}
+                  </span>
                   <span>{showDemoCreds ? '−' : '+'}</span>
                 </button>
                 {showDemoCreds && (
                   <div className="mt-3 space-y-2.5">
-                    <p className="text-[11px] text-charcoal-600 dark:text-sage-300">
-                      Fictional seeded sample records for walkthrough only — not real citizen requests.
+                    <p className="text-[11px] leading-relaxed text-charcoal-600 dark:text-sage-300">
+                      {tr(
+                        'Fictional seeded sample records for walkthrough only — not real citizen requests.',
+                        'ಪರಿಚಯಕ್ಕಾಗಿ ಮಾತ್ರ ಕಾಲ್ಪನಿಕ ಮಾದರಿ ದಾಖಲೆಗಳು — ನೈಜ ನಾಗರಿಕ ವಿನಂತಿಗಳಲ್ಲ.'
+                      )}
                     </p>
                     {demoCreds.map((dc) => (
                       <div
                         key={dc.referral_code}
                         className="rounded-xl bg-sage-50 p-2.5 text-[11px] dark:bg-charcoal-900"
                       >
-                        <div className="flex items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
                           <span className="font-mono font-bold">{dc.referral_code}</span>
-                          <span className="rounded bg-white px-1.5 py-0.5 text-[10px] font-semibold capitalize dark:bg-charcoal-800">
-                            {dc.referral_mode}
+                          <span className="rounded bg-white px-1.5 py-0.5 text-[10px] font-semibold dark:bg-charcoal-800">
+                            {translateMode(dc.referral_mode, lang)}
                           </span>
                         </div>
                         <div className="mt-0.5 font-mono text-[10px] text-charcoal-600 dark:text-sage-300">
                           {dc.access_passcode}
                         </div>
                         <p className="mt-1 text-[10px] text-charcoal-600 dark:text-sage-300">
-                          {dc.description}
+                          {translateBackendMessage(dc.description, lang)}
                         </p>
                         <button
                           type="button"
@@ -885,7 +1030,7 @@ export function CitizenSupportSection({ supportData, onOpenPrivacy }) {
                           }}
                           className="mt-1.5 text-[11px] font-semibold text-forest-700 underline dark:text-marigold-300"
                         >
-                          Load Demo Record →
+                          {tr('Load Demo Record →', 'ಪ್ರದರ್ಶನ ದಾಖಲೆ ಲೋಡ್ ಮಾಡಿ →')}
                         </button>
                       </div>
                     ))}
@@ -898,8 +1043,11 @@ export function CitizenSupportSection({ supportData, onOpenPrivacy }) {
           <div className="lg:col-span-8">
             {!tracked ? (
               <EmptyState
-                title="No tracking record loaded"
-                description="Enter your referral code and one-time passcode on the left (or open the fictional demo helper to test)."
+                title={tr('No tracking record loaded', 'ಯಾವುದೇ ಟ್ರ್ಯಾಕಿಂಗ್ ದಾಖಲೆ ಲೋಡ್ ಆಗಿಲ್ಲ')}
+                description={tr(
+                  'Enter your referral code and one-time passcode on the left (or open the fictional demo helper to test).',
+                  'ಎಡಭಾಗದಲ್ಲಿ ನಿಮ್ಮ ಶಿಫಾರಸು ಕೋಡ್ ಮತ್ತು ಏಕ-ಬಾರಿಯ ಪಾಸ್‌ಕೋಡ್ ನಮೂದಿಸಿ (ಅಥವಾ ಪರೀಕ್ಷಿಸಲು ಕಾಲ್ಪನಿಕ ಪ್ರದರ್ಶನ ಸಹಾಯಕವನ್ನು ತೆರೆಯಿರಿ).'
+                )}
               />
             ) : (
               <div className="space-y-4">
@@ -911,21 +1059,22 @@ export function CitizenSupportSection({ supportData, onOpenPrivacy }) {
                           {tracked.referral_code}
                         </span>
                         <ReferralStatusBadge status={tracked.status} />
-                        <span className="rounded-full bg-sage-100 px-2 py-0.5 text-[10px] font-semibold capitalize dark:bg-charcoal-700">
-                          {tracked.referral_mode}
+                        <span className="whitespace-normal break-words rounded-full bg-sage-100 px-2 py-0.5 text-[10px] font-semibold leading-snug dark:bg-charcoal-700">
+                          {translateMode(tracked.referral_mode, lang)}
                         </span>
-                        <span className="rounded-full bg-cream-200 px-2 py-0.5 text-[10px] font-semibold dark:bg-charcoal-700">
+                        <span className="whitespace-normal break-words rounded-full bg-cream-200 px-2 py-0.5 text-[10px] font-semibold leading-snug dark:bg-charcoal-700">
                           {tracked.data_origin === 'seeded_demo'
-                            ? 'Seeded Fictional Sample'
-                            : 'New Demo Request'}
+                            ? tr('Seeded Fictional Sample', 'ಮಾದರಿ ಕಾಲ್ಪನಿಕ ನಮೂನೆ')
+                            : tr('New Demo Request', 'ಹೊಸ ಪ್ರದರ್ಶನ ವಿನಂತಿ')}
                         </span>
                       </div>
                       <h3 className="mt-2 text-base font-bold text-forest-900 dark:text-cream-50">
-                        {tracked.resource?.title || 'Support Service'}
+                        {tracked.resource?.title || tr('Support Service', 'ಬೆಂಬಲ ಸೇವೆ')}
                       </h3>
-                      <p className="text-xs text-charcoal-600 dark:text-sage-300">
-                        Topic: {labelFor(SUPPORT_TOPICS, tracked.support_topic)} · Preferred:{' '}
-                        {labelFor(PREFERRED_MODES, tracked.preferred_mode)} ({tracked.preferred_time_window})
+                      <p className="text-xs leading-relaxed text-charcoal-600 dark:text-sage-300">
+                        {tr('Topic:', 'ವಿಷಯ:')} {labelFor(SUPPORT_TOPICS, tracked.support_topic, lang)} ·{' '}
+                        {tr('Preferred:', 'ಆದ್ಯತೆ:')} {labelFor(PREFERRED_MODES, tracked.preferred_mode, lang)} (
+                        {translateTimeWindow(tracked.preferred_time_window, lang)})
                       </p>
                     </div>
 
@@ -935,9 +1084,9 @@ export function CitizenSupportSection({ supportData, onOpenPrivacy }) {
                           type="button"
                           disabled={actionBusy}
                           onClick={handleDeleteContact}
-                          className="rounded-full border border-rose-300 px-3 py-1.5 text-[11px] font-semibold text-rose-700 hover:bg-rose-50 dark:border-rose-800 dark:text-rose-300"
+                          className="whitespace-normal break-words rounded-full border border-rose-300 px-3 py-1.5 text-[11px] font-semibold leading-snug text-rose-700 hover:bg-rose-50 dark:border-rose-800 dark:text-rose-300"
                         >
-                          Delete Contact Info
+                          {tr('Delete Contact Info', 'ಸಂಪರ್ಕ ಮಾಹಿತಿ ಅಳಿಸಿ')}
                         </button>
                       )}
                       {tracked.permissions?.can_withdraw && (
@@ -945,26 +1094,32 @@ export function CitizenSupportSection({ supportData, onOpenPrivacy }) {
                           type="button"
                           disabled={actionBusy}
                           onClick={handleWithdraw}
-                          className="rounded-full border border-sage-200 px-3 py-1.5 text-[11px] font-semibold text-charcoal-600 hover:bg-sage-100 dark:border-charcoal-600 dark:text-sage-200"
+                          className="whitespace-normal break-words rounded-full border border-sage-200 px-3 py-1.5 text-[11px] font-semibold leading-snug text-charcoal-600 hover:bg-sage-100 dark:border-charcoal-600 dark:text-sage-200"
                         >
-                          Withdraw Request
+                          {tr('Withdraw Request', 'ವಿನಂತಿಯನ್ನು ಹಿಂತೆಗೆದುಕೊಳ್ಳಿ')}
                         </button>
                       )}
                     </div>
                   </div>
 
                   {tracked.referral_mode === 'confidential' && (
-                    <div className="rounded-xl border border-sage-200 bg-sage-50 px-3 py-2 text-xs dark:border-charcoal-700 dark:bg-charcoal-900">
+                    <div className="rounded-xl border border-sage-200 bg-sage-50 px-3 py-2 text-xs leading-relaxed dark:border-charcoal-700 dark:bg-charcoal-900">
                       {tracked.contact_retained ? (
                         <span>
-                          <strong>Confidential contact stored separately:</strong>{' '}
-                          {tracked.contact_method} ({tracked.masked_contact_summary}). Visible only
-                          to authorised healthcare personnel.
+                          <strong>{tr('Confidential contact stored separately:', 'ಗೌಪ್ಯ ಸಂಪರ್ಕವನ್ನು ಪ್ರತ್ಯೇಕವಾಗಿ ಉಳಿಸಲಾಗಿದೆ:')}</strong>{' '}
+                          {translateContactMethod(tracked.contact_method, lang)} ({tracked.masked_contact_summary}).{' '}
+                          {tr(
+                            'Visible only to authorised healthcare personnel.',
+                            'ಅಧಿಕೃತ ಆರೋಗ್ಯ ಸಿಬ್ಬಂದಿಗೆ ಮಾತ್ರ ಗೋಚರಿಸುತ್ತದೆ.'
+                          )}
                         </span>
                       ) : (
                         <span>
-                          <strong>Confidential contact deleted.</strong> Only non-identifying status
-                          and timeline records remain.
+                          <strong>{tr('Confidential contact deleted.', 'ಗೌಪ್ಯ ಸಂಪರ್ಕವನ್ನು ಅಳಿಸಲಾಗಿದೆ.')}</strong>{' '}
+                          {tr(
+                            'Only non-identifying status and timeline records remain.',
+                            'ಗುರುತಿಸದ ಸ್ಥಿತಿ ಮತ್ತು ಸಮಯರೇಖೆಯ ದಾಖಲೆಗಳು ಮಾತ್ರ ಉಳಿದಿವೆ.'
+                          )}
                         </span>
                       )}
                     </div>
@@ -977,18 +1132,21 @@ export function CitizenSupportSection({ supportData, onOpenPrivacy }) {
                 {tracked.permissions?.can_confirm && (
                   <div className="civic-card border-emerald-400/50 bg-emerald-50/40 p-5 dark:border-emerald-700/50 dark:bg-emerald-950/20">
                     <h4 className="flex items-center gap-2 text-sm font-bold text-forest-900 dark:text-cream-50">
-                      <CheckCircle2 className="h-4 w-4 text-emerald-700 dark:text-emerald-400" />
-                      Confirm Whether Support Was Received
+                      <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-700 dark:text-emerald-400" />
+                      {tr('Confirm Whether Support Was Received', 'ಬೆಂಬಲ ಸ್ವೀಕರಿಸಲಾಗಿದೆಯೇ ಎಂದು ದೃಢೀಕರಿಸಿ')}
                     </h4>
                     <p className="mt-1 text-xs text-charcoal-600 dark:text-sage-300">
-                      Do not include personal contact info or names in this optional note.
+                      {tr(
+                        'Do not include personal contact info or names in this optional note.',
+                        'ಈ ಐಚ್ಛಿಕ ಟಿಪ್ಪಣಿಯಲ್ಲಿ ವೈಯಕ್ತಿಕ ಸಂಪರ್ಕ ಮಾಹಿತಿ ಅಥವಾ ಹೆಸರುಗಳನ್ನು ಸೇರಿಸಬೇಡಿ.'
+                      )}
                     </p>
                     <textarea
                       rows={2}
                       maxLength={500}
                       value={confirmNote}
                       onChange={(e) => setConfirmNote(e.target.value)}
-                      placeholder="Optional non-identifying note..."
+                      placeholder={tr('Optional non-identifying note...', 'ಐಚ್ಛಿಕ ಗುರುತಿಸದ ಟಿಪ್ಪಣಿ...')}
                       className="mt-2.5 w-full rounded-xl border border-sage-200 bg-white px-3 py-2 text-xs dark:border-charcoal-600 dark:bg-charcoal-900"
                     />
                     <div className="mt-3 flex flex-wrap gap-2.5">
@@ -996,17 +1154,17 @@ export function CitizenSupportSection({ supportData, onOpenPrivacy }) {
                         type="button"
                         disabled={actionBusy}
                         onClick={() => handleConfirm('received')}
-                        className="btn-primary px-4 py-2 text-xs"
+                        className="btn-primary whitespace-normal break-words px-4 py-2 text-xs leading-snug"
                       >
-                        Yes, Support Received
+                        {tr('Yes, Support Received', 'ಹೌದು, ಬೆಂಬಲ ಸ್ವೀಕರಿಸಲಾಗಿದೆ')}
                       </button>
                       <button
                         type="button"
                         disabled={actionBusy}
                         onClick={() => handleConfirm('needs_more_help')}
-                        className="btn-secondary px-4 py-2 text-xs"
+                        className="btn-secondary whitespace-normal break-words px-4 py-2 text-xs leading-snug"
                       >
-                        Need More Help
+                        {tr('Need More Help', 'ಹೆಚ್ಚಿನ ಸಹಾಯ ಬೇಕು')}
                       </button>
                     </div>
                   </div>
@@ -1016,15 +1174,18 @@ export function CitizenSupportSection({ supportData, onOpenPrivacy }) {
                 {tracked.permissions?.can_feedback && (
                   <form onSubmit={handleFeedback} className="civic-card space-y-3 p-5">
                     <h4 className="flex items-center gap-2 text-sm font-bold text-forest-900 dark:text-cream-50">
-                      <Star className="h-4 w-4 text-marigold-500" />
-                      Optional Feedback (Post-Receipt Only)
+                      <Star className="h-4 w-4 shrink-0 text-marigold-500" />
+                      {tr('Optional Feedback (Post-Receipt Only)', 'ಐಚ್ಛಿಕ ಪ್ರತಿಕ್ರಿಯೆ (ಬೆಂಬಲ ಪಡೆದ ನಂತರ ಮಾತ್ರ)')}
                     </h4>
                     <p className="text-xs text-charcoal-600 dark:text-sage-300">
-                      Completely optional. Do not enter names, phone numbers, or emails.
+                      {tr(
+                        'Completely optional. Do not enter names, phone numbers, or emails.',
+                        'ಸಂಪೂರ್ಣವಾಗಿ ಐಚ್ಛಿಕ. ಹೆಸರುಗಳು, ದೂರವಾಣಿ ಸಂಖ್ಯೆಗಳು ಅಥವಾ ಇಮೇಲ್‌ಗಳನ್ನು ನಮೂದಿಸಬೇಡಿ.'
+                      )}
                     </p>
                     <div className="grid gap-3 sm:grid-cols-3">
                       <div>
-                        <label className="mb-1 block text-xs font-semibold">Rating (1–5)</label>
+                        <label className="mb-1 block text-xs font-semibold">{tr('Rating (1–5)', 'ರೇಟಿಂಗ್ (1–5)')}</label>
                         <select
                           value={feedbackForm.rating}
                           onChange={(e) =>
@@ -1046,9 +1207,9 @@ export function CitizenSupportSection({ supportData, onOpenPrivacy }) {
                           onChange={(e) =>
                             setFeedbackForm((p) => ({ ...p, helpful: e.target.checked }))
                           }
-                          className="h-4 w-4 accent-forest-700"
+                          className="h-4 w-4 shrink-0 accent-forest-700"
                         />
-                        Was helpful
+                        {tr('Was helpful', 'ಸಹಾಯಕವಾಗಿತ್ತು')}
                       </label>
                       <label className="flex items-center gap-2 pt-5 text-xs font-medium">
                         <input
@@ -1057,9 +1218,9 @@ export function CitizenSupportSection({ supportData, onOpenPrivacy }) {
                           onChange={(e) =>
                             setFeedbackForm((p) => ({ ...p, would_recommend: e.target.checked }))
                           }
-                          className="h-4 w-4 accent-forest-700"
+                          className="h-4 w-4 shrink-0 accent-forest-700"
                         />
-                        Would recommend
+                        {tr('Would recommend', 'ಶಿಫಾರಸು ಮಾಡುತ್ತೇನೆ')}
                       </label>
                     </div>
                     <textarea
@@ -1067,11 +1228,15 @@ export function CitizenSupportSection({ supportData, onOpenPrivacy }) {
                       maxLength={500}
                       value={feedbackForm.comment}
                       onChange={(e) => setFeedbackForm((p) => ({ ...p, comment: e.target.value }))}
-                      placeholder="Optional non-identifying comment..."
+                      placeholder={tr('Optional non-identifying comment...', 'ಐಚ್ಛಿಕ ಗುರುತಿಸದ ಕಾಮೆಂಟ್...')}
                       className="w-full rounded-xl border border-sage-200 bg-white px-3 py-2 text-xs dark:border-charcoal-600 dark:bg-charcoal-900"
                     />
-                    <button type="submit" disabled={actionBusy} className="btn-primary px-4 py-2 text-xs">
-                      Submit Optional Feedback
+                    <button
+                      type="submit"
+                      disabled={actionBusy}
+                      className="btn-primary whitespace-normal break-words px-4 py-2 text-xs leading-snug"
+                    >
+                      {tr('Submit Optional Feedback', 'ಐಚ್ಛಿಕ ಪ್ರತಿಕ್ರಿಯೆ ಸಲ್ಲಿಸಿ')}
                     </button>
                   </form>
                 )}
@@ -1079,8 +1244,10 @@ export function CitizenSupportSection({ supportData, onOpenPrivacy }) {
                 {tracked.feedback && (
                   <div className="civic-card bg-sage-50/70 p-4 text-xs dark:bg-charcoal-900">
                     <div className="font-bold text-forest-900 dark:text-cream-50">
-                      Feedback Submitted ({tracked.feedback.rating}/5 ·{' '}
-                      {tracked.feedback.helpful ? 'Helpful' : 'Needs improvement'})
+                      {tr('Feedback Submitted', 'ಪ್ರತಿಕ್ರಿಯೆ ಸಲ್ಲಿಸಲಾಗಿದೆ')} ({tracked.feedback.rating}/5 ·{' '}
+                      {tracked.feedback.helpful
+                        ? tr('Helpful', 'ಸಹಾಯಕವಾಗಿದೆ')
+                        : tr('Needs improvement', 'ಸುಧಾರಣೆ ಅಗತ್ಯವಿದೆ')})
                     </div>
                     {tracked.feedback.comment && (
                       <p className="mt-1 text-charcoal-600 dark:text-sage-300">
@@ -1093,8 +1260,8 @@ export function CitizenSupportSection({ supportData, onOpenPrivacy }) {
                 {/* Timeline */}
                 <div className="civic-card p-5">
                   <h4 className="mb-3 flex items-center gap-2 text-sm font-bold text-forest-900 dark:text-cream-50">
-                    <Clock className="h-4 w-4 text-forest-700 dark:text-marigold-300" />
-                    Private Tracking Timeline ({tracked.timeline.length})
+                    <Clock className="h-4 w-4 shrink-0 text-forest-700 dark:text-marigold-300" />
+                    {tr('Private Tracking Timeline', 'ಖಾಸಗಿ ಟ್ರ್ಯಾಕಿಂಗ್ ಸಮಯರೇಖೆ')} ({tracked.timeline.length})
                   </h4>
                   <div className="space-y-2.5">
                     {tracked.timeline.map((ev) => (
@@ -1106,18 +1273,20 @@ export function CitizenSupportSection({ supportData, onOpenPrivacy }) {
                             : 'border-sage-200 bg-white dark:border-charcoal-700 dark:bg-charcoal-900'
                         }`}
                       >
-                        <div className="flex items-center justify-between gap-2 text-[10px] font-semibold uppercase tracking-wider text-charcoal-600 dark:text-sage-300">
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] font-semibold uppercase tracking-wider text-charcoal-600 dark:text-sage-300">
                           <span>
                             {ev.actor_type === 'healthcare'
-                              ? 'Public Health Support Team'
-                              : 'Requester'}{' '}
-                            · {ev.event_type.replace(/_/g, ' ')}
+                              ? tr('Public Health Support Team', 'ಸಾರ್ವಜನಿಕ ಆರೋಗ್ಯ ಬೆಂಬಲ ತಂಡ')
+                              : tr('Requester', 'ವಿನಂತಿದಾರ')}{' '}
+                            · {translateTimelineEvent(ev.event_type, lang)}
                           </span>
                           <span className="tabular-nums">
                             {new Date(ev.created_at).toLocaleString()}
                           </span>
                         </div>
-                        <p className="mt-1 text-charcoal-900 dark:text-cream-100">{ev.message}</p>
+                        <p className="mt-1 leading-relaxed text-charcoal-900 dark:text-cream-100">
+                          {translateBackendMessage(ev.message, lang)}
+                        </p>
                       </div>
                     ))}
                   </div>
@@ -1125,23 +1294,25 @@ export function CitizenSupportSection({ supportData, onOpenPrivacy }) {
                   {tracked.permissions?.can_follow_up && (
                     <form onSubmit={handleFollowUp} className="mt-4 space-y-2.5 border-t border-sage-200 pt-4 dark:border-charcoal-700">
                       <div className="flex items-center gap-1.5 text-xs font-bold">
-                        <MessageSquarePlus className="h-3.5 w-3.5 text-forest-700 dark:text-marigold-300" />
-                        Send a Follow-Up
+                        <MessageSquarePlus className="h-3.5 w-3.5 shrink-0 text-forest-700 dark:text-marigold-300" />
+                        {tr('Send a Follow-Up', 'ಮುಂದುವರಿದ ಸಂದೇಶ ಕಳುಹಿಸಿ')}
                       </div>
                       <select
                         value={followUpTopic}
                         onChange={(e) => setFollowUpTopic(e.target.value)}
                         className="w-full rounded-xl border border-sage-200 bg-white px-3 py-2 text-xs dark:border-charcoal-600 dark:bg-charcoal-900"
                       >
-                        {FOLLOW_UP_TOPICS.map((t) => (
-                          <option key={t.value} value={t.value}>
-                            {t.label}
+                        {FOLLOW_UP_TOPICS.map((ft) => (
+                          <option key={ft.value} value={ft.value}>
+                            {lang === 'kn' ? ft.labelKn || ft.label : ft.label}
                           </option>
                         ))}
                       </select>
-                      <p className="text-[11px] text-amber-800 dark:text-amber-300">
-                        Privacy warning: Do not enter names, phone numbers, email addresses, ID
-                        numbers, or any identifying information.
+                      <p className="text-[11px] leading-relaxed text-amber-800 dark:text-amber-300">
+                        {tr(
+                          'Privacy warning: Do not enter names, phone numbers, email addresses, ID numbers, or any identifying information.',
+                          'ಗೌಪ್ಯತಾ ಎಚ್ಚರಿಕೆ: ಹೆಸರುಗಳು, ದೂರವಾಣಿ ಸಂಖ್ಯೆಗಳು, ಇಮೇಲ್ ವಿಳಾಸಗಳು, ಗುರುತಿನ ಸಂಖ್ಯೆಗಳು ಅಥವಾ ಯಾವುದೇ ಗುರುತಿಸುವ ಮಾಹಿತಿಯನ್ನು ನಮೂದಿಸಬೇಡಿ.'
+                        )}
                       </p>
                       <div className="flex flex-col gap-2 sm:flex-row">
                         <input
@@ -1149,16 +1320,17 @@ export function CitizenSupportSection({ supportData, onOpenPrivacy }) {
                           maxLength={500}
                           value={followUpNote}
                           onChange={(e) => setFollowUpNote(e.target.value)}
-                          placeholder="Optional non-identifying note..."
+                          placeholder={tr('Optional non-identifying note...', 'ಐಚ್ಛಿಕ ಗುರುತಿಸದ ಟಿಪ್ಪಣಿ...')}
                           className="flex-1 rounded-xl border border-sage-200 bg-white px-3 py-2 text-xs dark:border-charcoal-600 dark:bg-charcoal-900"
                         />
                         <button
                           type="submit"
                           disabled={followUpSubmitting || actionBusy}
                           aria-busy={followUpSubmitting}
-                          className="btn-primary px-4 py-2 text-xs disabled:cursor-not-allowed disabled:opacity-60"
+                          className="btn-primary whitespace-normal break-words px-4 py-2 text-xs leading-snug disabled:cursor-not-allowed disabled:opacity-60"
                         >
-                          <Send className="h-3.5 w-3.5" /> {followUpSubmitting ? 'Sending…' : 'Send'}
+                          <Send className="h-3.5 w-3.5 shrink-0" />{' '}
+                          {followUpSubmitting ? tr('Sending…', 'ಕಳುಹಿಸಲಾಗುತ್ತಿದೆ…') : tr('Send', 'ಕಳುಹಿಸಿ')}
                         </button>
                       </div>
                     </form>
@@ -1176,36 +1348,40 @@ export function CitizenSupportSection({ supportData, onOpenPrivacy }) {
           {supportData?.early_warning && (
             <div className="civic-card border-marigold-400/50 bg-marigold-300/15 p-5">
               <div className="text-xs font-bold uppercase tracking-wider text-marigold-600 dark:text-marigold-300">
-                Optional Wellness Notice · Non-Diagnostic
+                {tr('Optional Wellness Notice · Non-Diagnostic', 'ಐಚ್ಛಿಕ ಆರೋಗ್ಯ ಸೂಚನೆ · ವೈದ್ಯಕೀಯ ರೋಗನಿರ್ಣಯವಲ್ಲ')}
               </div>
-              <p className="mt-1.5 text-sm font-medium">{supportData.early_warning.summary}</p>
+              <p className="mt-1.5 text-sm font-medium leading-relaxed">
+                {translateBackendMessage(supportData.early_warning.summary, lang)}
+              </p>
             </div>
           )}
 
           {(supportData?.recommendations || []).length === 0 ? (
             <div className="civic-card flex flex-col items-center gap-3 p-8 text-center">
               <h3 className="text-sm font-bold text-forest-900 dark:text-cream-50">
-                Automated wellness prompts are paused
+                {tr('Automated wellness prompts are paused', 'ಸ್ವಯಂಚಾಲಿತ ಆರೋಗ್ಯ ಸಲಹೆಗಳನ್ನು ವಿರಾಮಗೊಳಿಸಲಾಗಿದೆ')}
               </h3>
-              <p className="max-w-md text-xs text-charcoal-600 dark:text-sage-300">
-                You can still browse all active Demo Verified services in the Support Directory
-                anytime, or re-enable personalized prompts in Privacy settings.
+              <p className="max-w-md text-xs leading-relaxed text-charcoal-600 dark:text-sage-300">
+                {tr(
+                  'You can still browse all active Demo Verified services in the Support Directory anytime, or re-enable personalized prompts in Privacy settings.',
+                  'ನೀವು ಯಾವಾಗ ಬೇಕಾದರೂ ಬೆಂಬಲ ಡೈರೆಕ್ಟರಿಯಲ್ಲಿ ಸಕ್ರಿಯ ಪ್ರದರ್ಶನ ದೃಢೀಕೃತ ಸೇವೆಗಳನ್ನು ನೋಡಬಹುದು, ಅಥವಾ ಗೌಪ್ಯತಾ ಸೆಟ್ಟಿಂಗ್‌ಗಳಲ್ಲಿ ವೈಯಕ್ತಿಕ ಸಲಹೆಗಳನ್ನು ಮತ್ತೆ ಸಕ್ರಿಯಗೊಳಿಸಬಹುದು.'
+                )}
               </p>
               <div className="flex flex-wrap gap-2">
                 <button
                   type="button"
                   onClick={() => setSubTab('directory')}
-                  className="btn-primary px-4 py-2 text-xs"
+                  className="btn-primary whitespace-normal break-words px-4 py-2 text-xs leading-snug"
                 >
-                  Browse Full Directory
+                  {tr('Browse Full Directory', 'ಪೂರ್ಣ ಡೈರೆಕ್ಟರಿ ನೋಡಿ')}
                 </button>
                 {onOpenPrivacy && (
                   <button
                     type="button"
                     onClick={onOpenPrivacy}
-                    className="btn-secondary px-4 py-2 text-xs"
+                    className="btn-secondary whitespace-normal break-words px-4 py-2 text-xs leading-snug"
                   >
-                    Privacy Settings
+                    {tr('Privacy Settings', 'ಗೌಪ್ಯತಾ ಸೆಟ್ಟಿಂಗ್‌ಗಳು')}
                   </button>
                 )}
               </div>
@@ -1220,21 +1396,21 @@ export function CitizenSupportSection({ supportData, onOpenPrivacy }) {
                   <div key={rec.resource_id} className="civic-card flex flex-col justify-between p-5">
                     <div>
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="civic-pill text-[10px] capitalize">
-                          {labelFor(SUPPORT_CATEGORIES, rec.category)}
+                        <span className="civic-pill whitespace-normal break-words text-[10px] leading-snug">
+                          {labelFor(SUPPORT_CATEGORIES, rec.category, lang)}
                         </span>
-                        <span className="inline-flex items-center gap-1 rounded-full bg-sage-100 px-2 py-0.5 text-[10px] font-semibold text-forest-800 dark:bg-forest-900/60 dark:text-sage-200">
-                          <BadgeCheck className="h-3 w-3" /> Demo Verified
+                        <span className="inline-flex items-center gap-1 whitespace-normal break-words rounded-full bg-sage-100 px-2 py-0.5 text-[10px] font-semibold leading-snug text-forest-800 dark:bg-forest-900/60 dark:text-sage-200">
+                          <BadgeCheck className="h-3 w-3 shrink-0" /> {tr('Demo Verified', 'ಪ್ರದರ್ಶನ ದೃಢೀಕೃತ')}
                         </span>
                       </div>
                       <h3 className="mt-3 text-base font-bold text-forest-900 dark:text-cream-50">
-                        {rec.title}
+                        {translateSupportText(rec.title, lang)}
                       </h3>
-                      <p className="mt-1.5 text-xs text-charcoal-600 dark:text-sage-200/85">
-                        {rec.description}
+                      <p className="mt-1.5 text-xs leading-relaxed text-charcoal-600 dark:text-sage-200/85">
+                        {translateSupportText(rec.description, lang)}
                       </p>
-                      <p className="mt-3 rounded-lg bg-sage-50 p-2.5 text-[11px] text-forest-800 dark:bg-charcoal-900 dark:text-sage-200">
-                        <strong>Why shown:</strong> {rec.why_shown}
+                      <p className="mt-3 rounded-lg bg-sage-50 p-2.5 text-[11px] leading-relaxed text-forest-800 dark:bg-charcoal-900 dark:text-sage-200">
+                        <strong>{tr('Why shown:', 'ತೋರಿಸಿದ ಕಾರಣ:')}</strong> {translateBackendMessage(rec.why_shown, lang)}
                       </p>
                     </div>
                     <button
@@ -1244,9 +1420,9 @@ export function CitizenSupportSection({ supportData, onOpenPrivacy }) {
                           ? openRequestModal(matched)
                           : setSubTab('directory')
                       }
-                      className="btn-secondary mt-4 w-full py-2 text-xs"
+                      className="btn-secondary mt-4 w-full whitespace-normal break-words py-2 text-xs leading-snug"
                     >
-                      Request Support
+                      {tr('Request Support', 'ಬೆಂಬಲ ಕೋರಿ')}
                     </button>
                   </div>
                 );
@@ -1263,10 +1439,11 @@ export function CitizenSupportSection({ supportData, onOpenPrivacy }) {
             <div className="flex items-start justify-between gap-3">
               <div>
                 <div className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-forest-700 dark:text-marigold-300">
-                  <BadgeCheck className="h-3.5 w-3.5" /> {selectedResource.verification_label} · Fictional Demo
+                  <BadgeCheck className="h-3.5 w-3.5 shrink-0" />{' '}
+                  {translateVerificationLabel(selectedResource.verification_label, lang)} · {tr('Fictional Demo', 'ಕಾಲ್ಪನಿಕ ಪ್ರದರ್ಶನ')}
                 </div>
                 <h3 className="mt-1 text-lg font-extrabold text-forest-900 dark:text-cream-50">
-                  Request Support — {selectedResource.title}
+                  {tr('Request Support', 'ಬೆಂಬಲ ಕೋರಿ')} — {selectedResource.title}
                 </h3>
               </div>
               <button
@@ -1276,14 +1453,14 @@ export function CitizenSupportSection({ supportData, onOpenPrivacy }) {
                   setSelectedResource(null);
                 }}
                 className="rounded-lg p-1 hover:bg-sage-100 dark:hover:bg-charcoal-700"
-                aria-label="Close request modal"
+                aria-label={tr('Close request modal', 'ವಿನಂತಿ ಕಿಟಕಿಯನ್ನು ಮುಚ್ಚಿ')}
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
 
             <form onSubmit={handleSubmitReferral} className="mt-5 space-y-4">
-              {modalError && <ErrorBanner message={modalError} />}
+              {modalError && <ErrorBanner message={translateBackendMessage(modalError, lang)} />}
               {/* Mode selector */}
               <div className="grid gap-3 sm:grid-cols-2">
                 <button
@@ -1296,12 +1473,14 @@ export function CitizenSupportSection({ supportData, onOpenPrivacy }) {
                   }`}
                 >
                   <div className="flex items-center gap-2 text-xs font-bold">
-                    <ShieldCheck className="h-4 w-4 text-forest-700 dark:text-marigold-300" />
-                    Anonymous Referral
+                    <ShieldCheck className="h-4 w-4 shrink-0 text-forest-700 dark:text-marigold-300" />
+                    {tr('Anonymous Referral', 'ಅನಾಮಧೇಯ ಶಿಫಾರಸು')}
                   </div>
-                  <p className="mt-1 text-[11px] text-charcoal-600 dark:text-sage-300">
-                    Zero name, phone, email, or account ID stored. Track &amp; receive replies via
-                    your one-time code + passcode.
+                  <p className="mt-1 text-[11px] leading-relaxed text-charcoal-600 dark:text-sage-300">
+                    {tr(
+                      'Zero name, phone, email, or account ID stored. Track & receive replies via your one-time code + passcode.',
+                      'ಹೆಸರು, ದೂರವಾಣಿ, ಇಮೇಲ್ ಅಥವಾ ಖಾತೆ ID ಸಂಗ್ರಹಿಸಲಾಗುವುದಿಲ್ಲ. ನಿಮ್ಮ ಏಕ-ಬಾರಿಯ ಕೋಡ್ ಮತ್ತು ಪಾಸ್‌ಕೋಡ್ ಮೂಲಕ ಟ್ರ್ಯಾಕ್ ಮಾಡಿ ಮತ್ತು ಪ್ರತಿಕ್ರಿಯೆ ಪಡೆಯಿರಿ.'
+                    )}
                   </p>
                 </button>
                 <button
@@ -1314,12 +1493,14 @@ export function CitizenSupportSection({ supportData, onOpenPrivacy }) {
                   }`}
                 >
                   <div className="flex items-center gap-2 text-xs font-bold">
-                    <Lock className="h-4 w-4 text-forest-700 dark:text-marigold-300" />
-                    Confidential Callback
+                    <Lock className="h-4 w-4 shrink-0 text-forest-700 dark:text-marigold-300" />
+                    {tr('Confidential Callback', 'ಗೌಪ್ಯ ಕರೆ-ಬ್ಯಾಕ್')}
                   </div>
-                  <p className="mt-1 text-[11px] text-charcoal-600 dark:text-sage-300">
-                    Voluntarily provide demo contact details stored separately for authorised
-                    healthcare personnel only. Deletable anytime.
+                  <p className="mt-1 text-[11px] leading-relaxed text-charcoal-600 dark:text-sage-300">
+                    {tr(
+                      'Voluntarily provide demo contact details stored separately for authorised healthcare personnel only. Deletable anytime.',
+                      'ಅಧಿಕೃತ ಆರೋಗ್ಯ ಸಿಬ್ಬಂದಿಗಾಗಿ ಮಾತ್ರ ಪ್ರತ್ಯೇಕವಾಗಿ ಸಂಗ್ರಹಿಸಲಾದ ಪ್ರದರ್ಶನ ಸಂಪರ್ಕ ವಿವರಗಳನ್ನು ಸ್ವಯಂಪ್ರೇರಣೆಯಿಂದ ನೀಡಿ. ಯಾವಾಗ ಬೇಕಾದರೂ ಅಳಿಸಬಹುದು.'
+                    )}
                   </p>
                 </button>
               </div>
@@ -1327,21 +1508,21 @@ export function CitizenSupportSection({ supportData, onOpenPrivacy }) {
               {/* Structured predefined options */}
               <div className="grid gap-3 sm:grid-cols-3">
                 <div>
-                  <label className="mb-1 block text-xs font-semibold">Support Topic</label>
+                  <label className="mb-1 block text-xs font-semibold">{tr('Support Topic', 'ಬೆಂಬಲದ ವಿಷಯ')}</label>
                   <select
                     value={requestForm.support_topic}
                     onChange={(e) => setRequestForm((p) => ({ ...p, support_topic: e.target.value }))}
                     className="w-full rounded-xl border border-sage-200 bg-white px-3 py-2 text-xs dark:border-charcoal-600 dark:bg-charcoal-900"
                   >
-                    {SUPPORT_TOPICS.map((t) => (
-                      <option key={t.value} value={t.value}>
-                        {t.label}
+                    {SUPPORT_TOPICS.map((st) => (
+                      <option key={st.value} value={st.value}>
+                        {lang === 'kn' ? st.labelKn || st.label : st.label}
                       </option>
                     ))}
                   </select>
                 </div>
                 <div>
-                  <label className="mb-1 block text-xs font-semibold">Preferred Mode</label>
+                  <label className="mb-1 block text-xs font-semibold">{tr('Preferred Mode', 'ಆದ್ಯತೆಯ ವಿಧಾನ')}</label>
                   <select
                     value={requestForm.preferred_mode}
                     onChange={(e) => setRequestForm((p) => ({ ...p, preferred_mode: e.target.value }))}
@@ -1349,13 +1530,13 @@ export function CitizenSupportSection({ supportData, onOpenPrivacy }) {
                   >
                     {PREFERRED_MODES.map((m) => (
                       <option key={m.value} value={m.value}>
-                        {m.label}
+                        {lang === 'kn' ? m.labelKn || m.label : m.label}
                       </option>
                     ))}
                   </select>
                 </div>
                 <div>
-                  <label className="mb-1 block text-xs font-semibold">Time Preference</label>
+                  <label className="mb-1 block text-xs font-semibold">{tr('Time Preference', 'ಸಮಯದ ಆದ್ಯತೆ')}</label>
                   <select
                     value={requestForm.preferred_time_window}
                     onChange={(e) =>
@@ -1365,7 +1546,7 @@ export function CitizenSupportSection({ supportData, onOpenPrivacy }) {
                   >
                     {PREFERRED_TIME_WINDOWS.map((w) => (
                       <option key={w.value} value={w.value}>
-                        {w.label}
+                        {lang === 'kn' ? w.labelKn || w.label : w.label}
                       </option>
                     ))}
                   </select>
@@ -1375,7 +1556,7 @@ export function CitizenSupportSection({ supportData, onOpenPrivacy }) {
               {/* Strictly optional demographics */}
               <div className="grid gap-3 sm:grid-cols-3">
                 <div>
-                  <label className="mb-1 block text-xs font-semibold">District (Optional)</label>
+                  <label className="mb-1 block text-xs font-semibold">{tr('District (Optional)', 'ಜಿಲ್ಲೆ (ಐಚ್ಛಿಕ)')}</label>
                   <select
                     value={requestForm.district}
                     onChange={(e) => setRequestForm((p) => ({ ...p, district: e.target.value }))}
@@ -1383,23 +1564,23 @@ export function CitizenSupportSection({ supportData, onOpenPrivacy }) {
                   >
                     {KARNATAKA_DISTRICTS.map((d) => (
                       <option key={d || 'none'} value={d}>
-                        {d || 'Prefer not to say'}
+                        {d ? translateDistrict(d, lang) : tr('Prefer not to say', 'ಹೇಳಲು ಇಚ್ಛಿಸುವುದಿಲ್ಲ')}
                       </option>
                     ))}
                   </select>
                 </div>
                 <div>
-                  <label className="mb-1 block text-xs font-semibold">Area / Zone (Optional)</label>
+                  <label className="mb-1 block text-xs font-semibold">{tr('Area / Zone (Optional)', 'ಪ್ರದೇಶ / ವಲಯ (ಐಚ್ಛಿಕ)')}</label>
                   <input
                     type="text"
                     value={requestForm.zone}
                     onChange={(e) => setRequestForm((p) => ({ ...p, zone: e.target.value }))}
-                    placeholder="Skip for extra privacy"
+                    placeholder={tr('Skip for extra privacy', 'ಹೆಚ್ಚುವರಿ ಗೌಪ್ಯತೆಗಾಗಿ ಬಿಟ್ಟುಬಿಡಿ')}
                     className="w-full rounded-xl border border-sage-200 bg-white px-3 py-2 text-xs dark:border-charcoal-600 dark:bg-charcoal-900"
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block text-xs font-semibold">Age Band (Optional)</label>
+                  <label className="mb-1 block text-xs font-semibold">{tr('Age Band (Optional)', 'ವಯೋಮಾನ (ಐಚ್ಛಿಕ)')}</label>
                   <select
                     value={requestForm.age_band}
                     onChange={(e) => setRequestForm((p) => ({ ...p, age_band: e.target.value }))}
@@ -1407,7 +1588,7 @@ export function CitizenSupportSection({ supportData, onOpenPrivacy }) {
                   >
                     {AGE_BAND_OPTIONS.map((a) => (
                       <option key={a.value || 'skip'} value={a.value}>
-                        {a.label}
+                        {lang === 'kn' ? a.labelKn || a.label : a.label}
                       </option>
                     ))}
                   </select>
@@ -1418,23 +1599,28 @@ export function CitizenSupportSection({ supportData, onOpenPrivacy }) {
               {requestForm.referral_mode === 'confidential' && (
                 <div className="space-y-3 rounded-2xl border border-sage-200 bg-sage-50/70 p-4 dark:border-charcoal-700 dark:bg-charcoal-900">
                   <div className="text-xs font-bold text-forest-900 dark:text-cream-50">
-                    Voluntary Confidential Contact Details (Stored Separately — Demo Data Only)
+                    {tr(
+                      'Voluntary Confidential Contact Details (Stored Separately — Demo Data Only)',
+                      'ಸ್ವಯಂಪ್ರೇರಿತ ಗೌಪ್ಯ ಸಂಪರ್ಕ ವಿವರಗಳು (ಪ್ರತ್ಯೇಕವಾಗಿ ಸಂಗ್ರಹಿಸಲಾಗಿದೆ — ಪ್ರದರ್ಶನ ಡೇಟಾ ಮಾತ್ರ)'
+                    )}
                   </div>
                   <div className="grid gap-3 sm:grid-cols-2">
                     <div>
-                      <label className="mb-1 block text-xs font-semibold">Preferred Name / Alias (Optional)</label>
+                      <label className="mb-1 block text-xs font-semibold">
+                        {tr('Preferred Name / Alias (Optional)', 'ಆದ್ಯತೆಯ ಹೆಸರು / ಉಪನಾಮ (ಐಚ್ಛಿಕ)')}
+                      </label>
                       <input
                         type="text"
                         value={requestForm.preferred_name}
                         onChange={(e) =>
                           setRequestForm((p) => ({ ...p, preferred_name: e.target.value }))
                         }
-                        placeholder="e.g., Demo Alias"
+                        placeholder={tr('e.g., Demo Alias', 'ಉದಾ., ಪ್ರದರ್ಶನ ಉಪನಾಮ')}
                         className="w-full rounded-xl border border-sage-200 bg-white px-3 py-2 text-xs dark:border-charcoal-600 dark:bg-charcoal-800"
                       />
                     </div>
                     <div>
-                      <label className="mb-1 block text-xs font-semibold">Contact Method</label>
+                      <label className="mb-1 block text-xs font-semibold">{tr('Contact Method', 'ಸಂಪರ್ಕ ವಿಧಾನ')}</label>
                       <select
                         value={requestForm.contact_method}
                         onChange={(e) =>
@@ -1442,13 +1628,15 @@ export function CitizenSupportSection({ supportData, onOpenPrivacy }) {
                         }
                         className="w-full rounded-xl border border-sage-200 bg-white px-3 py-2 text-xs dark:border-charcoal-600 dark:bg-charcoal-800"
                       >
-                        <option value="phone">Phone (fictional demo number)</option>
-                        <option value="email">Email (fictional demo address)</option>
+                        <option value="phone">{tr('Phone (fictional demo number)', 'ದೂರವಾಣಿ (ಕಾಲ್ಪನಿಕ ಪ್ರದರ್ಶನ ಸಂಖ್ಯೆ)')}</option>
+                        <option value="email">{tr('Email (fictional demo address)', 'ಇಮೇಲ್ (ಕಾಲ್ಪನಿಕ ಪ್ರದರ್ಶನ ವಿಳಾಸ)')}</option>
                       </select>
                     </div>
                     <div>
                       <label className="mb-1 block text-xs font-semibold">
-                        {requestForm.contact_method === 'email' ? 'Email Address' : 'Phone Number'}
+                        {requestForm.contact_method === 'email'
+                          ? tr('Email Address', 'ಇಮೇಲ್ ವಿಳಾಸ')
+                          : tr('Phone Number', 'ದೂರವಾಣಿ ಸಂಖ್ಯೆ')}
                       </label>
                       <input
                         type={requestForm.contact_method === 'email' ? 'email' : 'tel'}
@@ -1466,19 +1654,21 @@ export function CitizenSupportSection({ supportData, onOpenPrivacy }) {
                       />
                     </div>
                     <div>
-                      <label className="mb-1 block text-xs font-semibold">Best Time to Reach (Optional)</label>
+                      <label className="mb-1 block text-xs font-semibold">
+                        {tr('Best Time to Reach (Optional)', 'ಸಂಪರ್ಕಿಸಲು ಸೂಕ್ತ ಸಮಯ (ಐಚ್ಛಿಕ)')}
+                      </label>
                       <input
                         type="text"
                         value={requestForm.best_time_to_reach}
                         onChange={(e) =>
                           setRequestForm((p) => ({ ...p, best_time_to_reach: e.target.value }))
                         }
-                        placeholder="e.g., Weekdays 6–8 PM"
+                        placeholder={tr('e.g., Weekdays 6–8 PM', 'ಉದಾ., ವಾರದ ದಿನಗಳಲ್ಲಿ 6–8 PM')}
                         className="w-full rounded-xl border border-sage-200 bg-white px-3 py-2 text-xs dark:border-charcoal-600 dark:bg-charcoal-800"
                       />
                     </div>
                   </div>
-                  <label className="flex items-start gap-2.5 text-xs">
+                  <label className="flex items-start gap-2.5 text-xs leading-relaxed">
                     <input
                       type="checkbox"
                       required
@@ -1486,12 +1676,13 @@ export function CitizenSupportSection({ supportData, onOpenPrivacy }) {
                       onChange={(e) =>
                         setRequestForm((p) => ({ ...p, consent_to_contact: e.target.checked }))
                       }
-                      className="mt-0.5 h-4 w-4 rounded accent-forest-700"
+                      className="mt-0.5 h-4 w-4 shrink-0 rounded accent-forest-700"
                     />
                     <span>
-                      I voluntarily consent to storing this fictional contact information solely for
-                      authorised healthcare personnel to respond. Never shared with admins,
-                      shopkeepers, or purchase systems.
+                      {tr(
+                        'I voluntarily consent to storing this fictional contact information solely for authorised healthcare personnel to respond. Never shared with admins, shopkeepers, or purchase systems.',
+                        'ಅಧಿಕೃತ ಆರೋಗ್ಯ ಸಿಬ್ಬಂದಿ ಪ್ರತಿಕ್ರಿಯಿಸಲು ಮಾತ್ರ ಈ ಕಾಲ್ಪನಿಕ ಸಂಪರ್ಕ ಮಾಹಿತಿಯನ್ನು ಸಂಗ್ರಹಿಸಲು ನಾನು ಸ್ವಯಂಪ್ರೇರಣೆಯಿಂದ ಒಪ್ಪುತ್ತೇನೆ. ಇದನ್ನು ಆಡಳಿತಾಧಿಕಾರಿಗಳು, ಅಂಗಡಿಯವರು ಅಥವಾ ಖರೀದಿ ವ್ಯವಸ್ಥೆಗಳೊಂದಿಗೆ ಎಂದಿಗೂ ಹಂಚಿಕೊಳ್ಳಲಾಗುವುದಿಲ್ಲ.'
+                      )}
                     </span>
                   </label>
                 </div>
@@ -1499,12 +1690,18 @@ export function CitizenSupportSection({ supportData, onOpenPrivacy }) {
 
               {/* Optional note with strong PII warning */}
               <div>
-                <div className="mb-1.5 flex items-start gap-2 rounded-xl border border-amber-300/60 bg-amber-50/70 px-3 py-2 text-[11px] text-amber-950 dark:border-amber-800/60 dark:bg-amber-950/30 dark:text-amber-100">
+                <div className="mb-1.5 flex items-start gap-2 rounded-xl border border-amber-300/60 bg-amber-50/70 px-3 py-2 text-[11px] leading-relaxed text-amber-950 dark:border-amber-800/60 dark:bg-amber-950/30 dark:text-amber-100">
                   <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                   <span>
-                    Optional note: <strong>Do not enter names, phone numbers, email addresses, ID
-                    numbers, or any identifying information.</strong> Server validation rejects
-                    obvious contact details.
+                    {lang === 'kn' ? (
+                      <>
+                        ಐಚ್ಛಿಕ ಟಿಪ್ಪಣಿ: <strong>ಹೆಸರುಗಳು, ದೂರವಾಣಿ ಸಂಖ್ಯೆಗಳು, ಇಮೇಲ್ ವಿಳಾಸಗಳು, ಗುರುತಿನ ಸಂಖ್ಯೆಗಳು ಅಥವಾ ಯಾವುದೇ ಗುರುತಿಸುವ ಮಾಹಿತಿಯನ್ನು ನಮೂದಿಸಬೇಡಿ.</strong> ಸರ್ವರ್ ಪರಿಶೀಲನೆಯು ಸ್ಪಷ್ಟ ಸಂಪರ್ಕ ವಿವರಗಳನ್ನು ತಿರಸ್ಕರಿಸುತ್ತದೆ.
+                      </>
+                    ) : (
+                      <>
+                        Optional note: <strong>Do not enter names, phone numbers, email addresses, ID numbers, or any identifying information.</strong> Server validation rejects obvious contact details.
+                      </>
+                    )}
                   </span>
                 </div>
                 <textarea
@@ -1514,26 +1711,35 @@ export function CitizenSupportSection({ supportData, onOpenPrivacy }) {
                   onChange={(e) =>
                     setRequestForm((p) => ({ ...p, request_summary: e.target.value }))
                   }
-                  placeholder="Optional non-identifying note (leave blank if you prefer)..."
+                  placeholder={tr(
+                    'Optional non-identifying note (leave blank if you prefer)...',
+                    'ಐಚ್ಛಿಕ ಗುರುತಿಸದ ಟಿಪ್ಪಣಿ (ಬೇಕಾದರೆ ಖಾಲಿ ಬಿಡಿ)...'
+                  )}
                   className="w-full rounded-xl border border-sage-200 bg-white px-3 py-2 text-xs dark:border-charcoal-600 dark:bg-charcoal-900"
                 />
               </div>
 
-              <div className="flex items-center justify-end gap-2.5 pt-1">
+              <div className="flex flex-wrap items-center justify-end gap-2.5 pt-1">
                 <button
                   type="button"
                   onClick={() => {
                     setModalError('');
                     setSelectedResource(null);
                   }}
-                  className="btn-secondary px-4 py-2 text-xs"
+                  className="btn-secondary whitespace-normal break-words px-4 py-2 text-xs leading-snug"
                 >
-                  Cancel
+                  {tr('Cancel', 'ರದ್ದುಗೊಳಿಸಿ')}
                 </button>
-                <button type="submit" disabled={submitting} className="btn-primary px-5 py-2 text-xs">
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="btn-primary whitespace-normal break-words px-5 py-2 text-xs leading-snug"
+                >
                   {submitting
-                    ? 'Submitting...'
-                    : `Submit ${requestForm.referral_mode === 'anonymous' ? 'Anonymous' : 'Confidential'} Request`}
+                    ? tr('Submitting...', 'ಸಲ್ಲಿಸಲಾಗುತ್ತಿದೆ...')
+                    : requestForm.referral_mode === 'anonymous'
+                      ? tr('Submit Anonymous Request', 'ಅನಾಮಧೇಯ ವಿನಂತಿ ಸಲ್ಲಿಸಿ')
+                      : tr('Submit Confidential Request', 'ಗೌಪ್ಯ ವಿನಂತಿ ಸಲ್ಲಿಸಿ')}
                 </button>
               </div>
             </form>

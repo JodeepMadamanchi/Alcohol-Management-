@@ -22,7 +22,7 @@ import {
 } from '../components/shopkeeper/ShopkeeperSubViews';
 import { useEventRequests } from '../context/EventRequestsContext';
 import { DemoDateControl } from '../components/ui/DemoDateControl';
-import { useLanguage } from '../i18n';
+import { translatePackText, useLanguage } from '../i18n';
 import { formatMl, formatMlRaw, unitsToMl } from '../utils/volumeDisplay';
 
 const OFFLINE_QUEUE_KEY = 'civitrack_offline_queue_v1';
@@ -53,7 +53,7 @@ function buildOfflineIdempotencyKey(activeDemoDate) {
 }
 
 export default function ShopkeeperPortal() {
-  const { t } = useLanguage();
+  const { lang, t, tr } = useLanguage();
   const {
     activeDemoDate,
     latestApprovedBoost,
@@ -110,11 +110,11 @@ export default function ShopkeeperPortal() {
         syncDailyUsed(data.quota.daily_used);
       }
     } catch (err) {
-      setError(err.message || 'Could not load Shopkeeper OVSE terminal state.');
+      setError(err.message || tr('Could not load Shopkeeper OVSE terminal state.', 'ಅಂಗಡಿಯವರ OVSE ಟರ್ಮಿನಲ್ ಸ್ಥಿತಿಯನ್ನು ಲೋಡ್ ಮಾಡಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ.'));
     } finally {
       setLoading(false);
     }
-  }, [syncDailyUsed]);
+  }, [syncDailyUsed, tr]);
 
   useEffect(() => {
     loadState();
@@ -192,7 +192,7 @@ export default function ShopkeeperPortal() {
             }
           }
         } catch (err) {
-          setError(err.message || 'One or more queued receipts failed to sync.');
+          setError(err.message || tr('One or more queued receipts failed to sync.', 'ಒಂದು ಅಥವಾ ಹೆಚ್ಚು ಕ್ಯೂ ರಸೀದಿಗಳು ಸಿಂಕ್ ಆಗಲು ವಿಫಲವಾಗಿವೆ.'));
         }
       }
 
@@ -214,16 +214,25 @@ export default function ShopkeeperPortal() {
       setSyncStatus('synced');
       const bannerMsg =
         flaggedCount > 0
-          ? `Back Online — Synced ${syncedCount} sale(s) · No duplicates (${flaggedCount} flagged for Govt Admin review).`
+          ? tr(
+              `Back Online — Synced ${syncedCount} sale(s) · No duplicates (${flaggedCount} flagged for Govt Admin review).`,
+              `ಮತ್ತೆ ಆನ್‌ಲೈನ್ — ${syncedCount} ಮಾರಾಟ(ಗಳು) ಸಿಂಕ್ ಆಗಿವೆ · ಯಾವುದೇ ನಕಲು ಇಲ್ಲ (${flaggedCount} ಸರ್ಕಾರಿ ಆಡಳಿತ ಪರಿಶೀಲನೆಗೆ ಗುರುತಿಸಲಾಗಿದೆ).`
+            )
           : duplicateSkipped > 0
-            ? `Back Online — Synced ${syncedCount} sale(s) · ${duplicateSkipped} duplicate(s) safely skipped.`
-            : `Back Online — Synced ${syncedCount} sale(s) · No duplicates.`;
+            ? tr(
+                `Back Online — Synced ${syncedCount} sale(s) · ${duplicateSkipped} duplicate(s) safely skipped.`,
+                `ಮತ್ತೆ ಆನ್‌ಲೈನ್ — ${syncedCount} ಮಾರಾಟ(ಗಳು) ಸಿಂಕ್ ಆಗಿವೆ · ${duplicateSkipped} ನಕಲು(ಗಳು) ಸುರಕ್ಷಿತವಾಗಿ ಬಿಟ್ಟುಬಿಡಲಾಗಿದೆ.`
+              )
+            : tr(
+                `Back Online — Synced ${syncedCount} sale(s) · No duplicates.`,
+                `ಮತ್ತೆ ಆನ್‌ಲೈನ್ — ${syncedCount} ಮಾರಾಟ(ಗಳು) ಸಿಂಕ್ ಆಗಿವೆ · ಯಾವುದೇ ನಕಲು ಇಲ್ಲ.`
+              );
       setLastSyncBanner({ count: syncedCount, flaggedCount, message: bannerMsg });
       showToast(bannerMsg);
     } finally {
       syncInFlightRef.current = false;
     }
-  }, [offlineQueue, activeDemoDate, loadState, showToast, syncDailyUsed]);
+  }, [offlineQueue, activeDemoDate, loadState, showToast, syncDailyUsed, tr]);
 
   const handleToggleOfflineMode = useCallback(
     (nextOffline) => {
@@ -263,8 +272,12 @@ export default function ShopkeeperPortal() {
           eventRefId: eventRefId || null,
         };
         setOfflineQueue((prev) => [queuedReceipt, ...prev]);
+        const localizedPack = translatePackText(queuedReceipt.pack_label, lang);
         showToast(
-          `Saved Offline · ${key} (${queuedReceipt.pack_label}) queued for sync — 0 PII stored.`
+          tr(
+            `Saved Offline · ${key} (${localizedPack}) queued for sync — 0 PII stored.`,
+            `ಆಫ್‌ಲೈನ್‌ನಲ್ಲಿ ಉಳಿಸಲಾಗಿದೆ · ${key} (${localizedPack}) ಸಿಂಕ್‌ಗೆ ಸಿದ್ಧ — 0 PII ಸಂಗ್ರಹ.`
+          )
         );
         setAuthorizing(false);
         return true;
@@ -296,10 +309,13 @@ export default function ShopkeeperPortal() {
         }
         const saleRef = res.sale?.ref || 'TXN-SIM';
         const simTimeNote = res.sale?.counter_time_note ? ` · ${res.sale.counter_time_note}` : '';
-        const volText = packLabel || formatMl(units);
+        const volText = translatePackText(packLabel || formatMl(units), lang);
         if (method === 'Manual-AltID') {
           showToast(
-            `Sale ${saleRef} (${volText}) logged under Alt ID (Unlinked) · 0 bytes stored${simTimeNote}.`
+            tr(
+              `Sale ${saleRef} (${volText}) logged under Alt ID (Unlinked) · 0 bytes stored${simTimeNote}.`,
+              `ಮಾರಾಟ ${saleRef} (${volText}) ಪರ್ಯಾಯ ID (ಜೋಡಣೆ ಇಲ್ಲ) ಅಡಿಯಲ್ಲಿ ದಾಖಲಾಗಿದೆ · 0 ಬೈಟ್ಸ್ ಸಂಗ್ರಹ${simTimeNote}.`
+            )
           );
         } else if (eventDailyCap) {
           const remainingMl = Math.max(
@@ -307,24 +323,32 @@ export default function ShopkeeperPortal() {
             unitsToMl(eventDailyCap) - unitsToMl(res.quota?.daily_used ?? 0)
           );
           showToast(
-            `Sale ${saleRef} (${volText}) approved under ${eventRefId} · Event cap remaining: ${formatMlRaw(remainingMl)} of ${formatMl(eventDailyCap)}${simTimeNote}.`
+            tr(
+              `Sale ${saleRef} (${volText}) approved under ${eventRefId} · Event cap remaining: ${formatMlRaw(remainingMl)} of ${formatMl(eventDailyCap)}${simTimeNote}.`,
+              `ಮಾರಾಟ ${saleRef} (${volText}) ${eventRefId} ಅಡಿಯಲ್ಲಿ ಅನುಮೋದಿಸಲಾಗಿದೆ · ಉಳಿದ ಈವೆಂಟ್ ಮಿತಿ: ${formatMl(eventDailyCap)} ರಲ್ಲಿ ${formatMlRaw(remainingMl)}${simTimeNote}.`
+            )
           );
         } else {
           showToast(
-            `Sale ${saleRef} (${volText}) approved via ${method} · Shared quota now ${formatMl(
-              res.quota?.daily_remaining ?? 0
-            )} remaining${simTimeNote}.`
+            tr(
+              `Sale ${saleRef} (${volText}) approved via ${method} · Shared quota now ${formatMl(
+                res.quota?.daily_remaining ?? 0
+              )} remaining${simTimeNote}.`,
+              `ಮಾರಾಟ ${saleRef} (${volText}) ${method} ಮೂಲಕ ಅನುಮೋದಿಸಲಾಗಿದೆ · ಉಳಿದ ಹಂಚಿದ ಮಿತಿ: ${formatMl(
+                res.quota?.daily_remaining ?? 0
+              )}${simTimeNote}.`
+            )
           );
         }
         return true;
       } catch (err) {
-        setError(err.message || 'Could not authorize sale.');
+        setError(err.message || tr('Could not authorize sale.', 'ಮಾರಾಟ ಅನುಮೋದಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ.'));
         return false;
       } finally {
         setAuthorizing(false);
       }
     },
-    [offlineMode, activeDemoDate, ovseState?.quota?.token, showToast, syncDailyUsed]
+    [offlineMode, activeDemoDate, ovseState?.quota?.token, showToast, syncDailyUsed, lang, tr]
   );
 
   const handleResetQuota = useCallback(async () => {
@@ -344,11 +368,16 @@ export default function ShopkeeperPortal() {
       if (res?.quota?.daily_used !== undefined) {
         syncDailyUsed(res.quota.daily_used);
       }
-      showToast('Demo quota for CTK-89F2-BLR reset to 90 ml daily remaining (296 ml weekly left).');
+      showToast(
+        tr(
+          'Demo quota for CTK-89F2-BLR reset to 90 ml daily remaining (296 ml weekly left).',
+          'CTK-89F2-BLR ಡೆಮೊ ಕೋಟಾವನ್ನು 90 ml ದೈನಂದಿನ ಉಳಿದ ಮಿತಿಗೆ ಮರುಹೊಂದಿಸಲಾಗಿದೆ (296 ml ಸಾಪ್ತಾಹಿಕ ಬಾಕಿ).'
+        )
+      );
     } catch (err) {
-      setError(err.message || 'Could not reset demo quota.');
+      setError(err.message || tr('Could not reset demo quota.', 'ಡೆಮೊ ಕೋಟಾ ಮರುಹೊಂದಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ.'));
     }
-  }, [showToast, syncDailyUsed]);
+  }, [showToast, syncDailyUsed, tr]);
 
   const citizenSwitcher = (
     <Link
@@ -363,13 +392,16 @@ export default function ShopkeeperPortal() {
   return (
     <PortalShell
       title={t('portal.shopkeeper')}
-      subtitle="Indiranagar Heritage Spirits (Demo) · Indiranagar, Bengaluru, Karnataka · Policy: 21+"
+      subtitle={tr(
+        'Indiranagar Heritage Spirits (Demo) · Indiranagar, Bengaluru, Karnataka · Policy: 21+',
+        'ಇಂದಿರಾನಗರ ಹೆರಿಟೇಜ್ ಸ್ಪಿರಿಟ್ಸ್ (ಡೆಮೊ) · ಇಂದಿರಾನಗರ, ಬೆಂಗಳೂರು, ಕರ್ನಾಟಕ · ನೀತಿ: 21+'
+      )}
       navItems={navItems}
       activeTab={tab}
       onTabChange={setTab}
       bannerText={t('app.shopkeeperBanner')}
       sidebarLabel={t('portal.shopkeeper').toUpperCase()}
-      operatorName="Rajesh Kumar (Store Manager)"
+      operatorName={tr('Rajesh Kumar (Store Manager)', 'ರಾಜೇಶ್ ಕುಮಾರ್ (ಮಳಿಗೆ ವ್ಯವಸ್ಥಾಪಕ)')}
       operatorEmail="indiranagar.spirits@civitrack.local"
       footerExtra={citizenSwitcher}
       shopkeeperTheme
@@ -378,7 +410,7 @@ export default function ShopkeeperPortal() {
         <ErrorBanner message={error} onRetry={loadState} />
 
         {loading ? (
-          <LoadingState label="Initializing zero-storage OVSE terminal..." />
+          <LoadingState label={tr('Initializing zero-storage OVSE terminal...', 'ಶೂನ್ಯ-ಸಂಗ್ರಹ OVSE ಟರ್ಮಿನಲ್ ಪ್ರಾರಂಭಿಸಲಾಗುತ್ತಿದೆ...')} />
         ) : (
           <>
             {tab === 'dashboard' && (
@@ -453,7 +485,7 @@ export default function ShopkeeperPortal() {
             type="button"
             onClick={() => setToast(null)}
             className="ml-1 rounded-full p-0.5 text-sage-200 hover:bg-white/10 hover:text-white"
-            aria-label="Dismiss notification"
+            aria-label={tr('Dismiss notification', 'ಅಧಿಸೂಚನೆ ಮುಚ್ಚಿ')}
           >
             <X className="h-3.5 w-3.5" />
           </button>

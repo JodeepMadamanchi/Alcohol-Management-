@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { RefreshCw } from 'lucide-react';
 
+import { useLanguage } from '../../i18n';
+
 const GRID_SIZE = 21;
 
 function hashString(str) {
@@ -64,6 +66,7 @@ function buildQrMatrix(seedStr) {
 }
 
 export function CounterQrSvg({ terminalId = 'TRM-IND-01', approved = false }) {
+  const { tr } = useLanguage();
   const [secondsLeft, setSecondsLeft] = useState(60);
   const [epoch, setEpoch] = useState(() => Math.floor(Date.now() / 60000));
 
@@ -100,7 +103,7 @@ export function CounterQrSvg({ terminalId = 'TRM-IND-01', approved = false }) {
           height="156"
           viewBox={`-1 -1 ${GRID_SIZE + 2} ${GRID_SIZE + 2}`}
           role="img"
-          aria-label="Mock rotating OVSE counter QR code"
+          aria-label={tr('Mock rotating OVSE counter QR code', 'ಬದಲಾಗುವ ನಕಲಿ OVSE ಕೌಂಟರ್ QR ಕೋಡ್')}
           className={`transition-opacity ${approved ? 'opacity-40' : 'opacity-100'}`}
         >
           <rect x="-1" y="-1" width={GRID_SIZE + 2} height={GRID_SIZE + 2} fill="#FFFFFF" />
@@ -121,24 +124,26 @@ export function CounterQrSvg({ terminalId = 'TRM-IND-01', approved = false }) {
         </svg>
         {approved && (
           <div className="absolute inset-0 flex items-center justify-center rounded-xl bg-white/75 backdrop-blur-[1px]">
-            <span className="rounded-full bg-[#0B3423] px-3 py-1 text-[11px] font-bold text-white">
-              Presentation Received
+            <span className="rounded-full bg-[#0B3423] px-3 py-1 text-center text-[11px] font-bold leading-snug text-white">
+              {tr('Presentation Received', 'ಪ್ರದರ್ಶನ ಸ್ವೀಕರಿಸಲಾಗಿದೆ')}
             </span>
           </div>
         )}
       </div>
 
-      <div className="w-full max-w-[200px] space-y-1.5">
-        <div className="flex items-center justify-between text-[11px] font-semibold text-charcoal-600 dark:text-sage-300">
-          <span className="tabular-nums">Refreshes in {secondsLeft}s</span>
+      <div className="w-full max-w-[220px] space-y-1.5">
+        <div className="flex flex-wrap items-center justify-between gap-1 text-[11px] font-semibold text-charcoal-600 dark:text-sage-300">
+          <span className="tabular-nums">
+            {tr(`Refreshes in ${secondsLeft}s`, `${secondsLeft} ಸೆ. ನಲ್ಲಿ ನವೀಕರಣ`)}
+          </span>
           <button
             type="button"
             onClick={handleRefresh}
             className="inline-flex items-center gap-1 text-[#0B3423] hover:underline dark:text-marigold-300"
-            title="Rotate counter QR nonce"
+            title={tr('Rotate counter QR nonce', 'ಕೌಂಟರ್ QR ಕೋಡ್ ಬದಲಾಯಿಸಿ')}
           >
-            <RefreshCw className="h-3 w-3" />
-            Rotate
+            <RefreshCw className="h-3 w-3 shrink-0" />
+            {tr('Rotate', 'ಬದಲಾಯಿಸಿ')}
           </button>
         </div>
         <div className="h-1 w-full overflow-hidden rounded-full bg-[#E5E3DA] dark:bg-charcoal-700">

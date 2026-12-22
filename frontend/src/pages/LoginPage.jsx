@@ -123,7 +123,7 @@ export default function LoginPage() {
         state: signedIn.role === 'government_admin' && initialTab ? { initialTab } : undefined,
       });
     } catch (err) {
-      setError(err.message || 'Unable to sign in. Make sure the Express server is running.');
+      setError(err.message || t('login.errorFallback'));
     } finally {
       setSubmitting(false);
     }
@@ -134,7 +134,7 @@ export default function LoginPage() {
     setPassword(acct.demo_password || '');
     setError('');
     if (!acct.demo_password) {
-      setError('Start the Express server on port 3000 to enable one-click demo sign-in.');
+      setError(t('login.quickDemoError'));
       return;
     }
     setSubmitting(true);
@@ -146,7 +146,7 @@ export default function LoginPage() {
         state: signedIn.role === 'government_admin' && initialTab ? { initialTab } : undefined,
       });
     } catch (err) {
-      setError(err.message || 'Unable to sign in. Make sure the Express server is running.');
+      setError(err.message || t('login.errorFallback'));
     } finally {
       setSubmitting(false);
     }
@@ -155,16 +155,16 @@ export default function LoginPage() {
   return (
     <div className="min-h-screen bg-cream-100 text-charcoal-900 dark:bg-charcoal-950 dark:text-cream-100">
       <header className="border-b border-sage-200/70 bg-cream-100/90 dark:border-charcoal-800 dark:bg-charcoal-950/90">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-5 py-3.5 sm:px-8">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-5 py-3.5 sm:px-8">
           <Link to="/" className="focus:outline-none">
-            <BrandMark />
+            <BrandMark subtitle={t('landing.brandSubtitle')} />
           </Link>
           <div className="flex flex-wrap items-center gap-2.5">
             <Link
               to="/"
               className="inline-flex items-center gap-1.5 text-xs font-semibold text-forest-700 hover:text-forest-900 dark:text-sage-200 dark:hover:text-cream-50"
             >
-              <ArrowLeft className="h-3.5 w-3.5" />
+              <ArrowLeft className="h-3.5 w-3.5 shrink-0" />
               {t('nav.backHome')}
             </Link>
             <LanguageToggle />
@@ -181,38 +181,37 @@ export default function LoginPage() {
           transition={{ duration: 0.4 }}
           className="civic-card p-7 sm:p-9 lg:col-span-5"
         >
-          <div className="civic-pill mb-4">
-            <ShieldCheck className="h-3.5 w-3.5 text-forest-600 dark:text-marigold-300" />
-            Simulated Demo Auth
+          <div className="civic-pill mb-4 whitespace-normal">
+            <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-forest-600 dark:text-marigold-300" />
+            {t('login.badge')}
           </div>
-          <h1 className="text-2xl font-extrabold tracking-tight text-forest-900 dark:text-cream-50">
-            Sign in to CiviTrack
+          <h1 className="text-2xl font-extrabold tracking-tight leading-snug text-forest-900 dark:text-cream-50">
+            {t('login.title')}
           </h1>
-          <p className="mt-1.5 text-sm text-charcoal-600 dark:text-sage-200/80">
-            Connected to <code className="rounded bg-sage-100 px-1.5 py-0.5 text-xs dark:bg-charcoal-700">/api/auth/login</code> with JWT role enforcement.
+          <p className="mt-1.5 text-sm leading-relaxed text-charcoal-600 dark:text-sage-200/80">
+            {t('login.subtitleBefore')}{' '}
+            <code className="rounded bg-sage-100 px-1.5 py-0.5 text-xs dark:bg-charcoal-700">/api/auth/login</code>{' '}
+            {t('login.subtitleAfter')}
           </p>
 
           {location.state?.hint && (
             <div className="mt-4 flex items-start gap-2.5 rounded-xl border border-[#0B3423]/20 bg-[#F1F5F2] p-3 text-xs font-medium text-[#0B3423] dark:border-charcoal-600 dark:bg-forest-900/30 dark:text-sage-100">
               <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0" />
-              <span>{location.state.hint}</span>
+              <span className="break-words">{location.state.hint}</span>
             </div>
           )}
 
           {!backendOnline && (
             <div className="mt-4 flex items-start gap-2.5 rounded-xl border border-marigold-400/50 bg-marigold-300/15 p-3 text-xs text-forest-900 dark:text-marigold-300">
               <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-              <span>
-                Backend API appears offline on port 3000. Run <code>npm run dev</code> from the
-                project root to sign in with live data.
-              </span>
+              <span className="break-words">{t('login.backendOffline')}</span>
             </div>
           )}
 
           {error && (
             <div className="mt-4 flex items-start gap-2.5 rounded-xl border border-red-300/70 bg-red-50 p-3 text-xs font-medium text-red-800 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-200">
               <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-              <span>{error}</span>
+              <span className="break-words">{error}</span>
             </div>
           )}
 
@@ -222,7 +221,7 @@ export default function LoginPage() {
                 htmlFor="email"
                 className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-charcoal-600 dark:text-sage-300"
               >
-                Demo Email
+                {t('login.emailLabel')}
               </label>
               <input
                 id="email"
@@ -240,7 +239,7 @@ export default function LoginPage() {
                 htmlFor="password"
                 className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-charcoal-600 dark:text-sage-300"
               >
-                Password
+                {t('login.passwordLabel')}
               </label>
               <input
                 id="password"
@@ -248,7 +247,7 @@ export default function LoginPage() {
                 required
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder="Enter demo password"
+                placeholder={t('login.passwordPlaceholder')}
                 className="w-full rounded-xl border border-sage-200 bg-white px-4 py-2.5 text-sm text-charcoal-900 outline-none transition focus:border-forest-600 focus:ring-2 focus:ring-marigold-400/40 dark:border-charcoal-600 dark:bg-charcoal-900 dark:text-cream-100"
               />
             </div>
@@ -256,25 +255,24 @@ export default function LoginPage() {
             <button
               type="submit"
               disabled={submitting}
-              className="btn-primary w-full py-3 disabled:opacity-60"
+              className="btn-primary w-full py-3 whitespace-normal disabled:opacity-60"
             >
               {submitting ? (
                 <>
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                  Signing in...
+                  <Loader2 className="h-4 w-4 shrink-0 animate-spin" />
+                  {t('login.signingIn')}
                 </>
               ) : (
                 <>
-                  Sign In
-                  <ArrowRight className="h-4 w-4" />
+                  {t('login.signIn')}
+                  <ArrowRight className="h-4 w-4 shrink-0" />
                 </>
               )}
             </button>
           </form>
 
           <p className="mt-5 text-[11px] leading-relaxed text-charcoal-600/80 dark:text-sage-300/70">
-            Fictional prototype accounts only. Never enter real Aadhaar numbers or personal
-            passwords.
+            {t('login.disclaimer')}
           </p>
         </motion.div>
 
@@ -287,13 +285,13 @@ export default function LoginPage() {
         >
           <div className="mb-5">
             <span className="text-xs font-bold uppercase tracking-[0.16em] text-marigold-600 dark:text-marigold-400">
-              Quick Demo Access
+              {t('login.quickEyebrow')}
             </span>
-            <h2 className="mt-1 text-2xl font-extrabold tracking-tight text-forest-900 dark:text-cream-50">
-              Launch any of the four portals instantly
+            <h2 className="mt-1 text-2xl font-extrabold tracking-tight leading-snug text-forest-900 dark:text-cream-50">
+              {t('login.quickHeading')}
             </h2>
-            <p className="mt-1 text-sm text-charcoal-600 dark:text-sage-200/80">
-              Each button signs into the real backend with a role-scoped JWT token.
+            <p className="mt-1 text-sm leading-relaxed text-charcoal-600 dark:text-sage-200/80">
+              {t('login.quickSubtitle')}
             </p>
           </div>
 
@@ -315,7 +313,7 @@ export default function LoginPage() {
                     </span>
                     <ArrowRight className="h-4 w-4 text-sage-400 transition group-hover:translate-x-0.5 group-hover:text-forest-900 dark:group-hover:text-marigold-300" />
                   </div>
-                  <div className="mt-4 text-base font-bold text-forest-900 dark:text-cream-50">
+                  <div className="mt-4 text-base font-bold leading-snug break-words text-forest-900 dark:text-cream-50">
                     {acct.role === 'citizen'
                       ? t('portal.citizen')
                       : acct.role === 'shopkeeper'
@@ -324,8 +322,8 @@ export default function LoginPage() {
                           ? t('portal.adminTitle')
                           : t('portal.healthcare')}
                   </div>
-                  <div className="mt-1 text-xs leading-relaxed text-charcoal-600 dark:text-sage-200/80">
-                    {meta.hint}
+                  <div className="mt-1 text-xs leading-relaxed break-words text-charcoal-600 dark:text-sage-200/80">
+                    {t(`login.hint.${acct.role}`, meta.hint)}
                   </div>
                   <div className="mt-3 w-full truncate rounded-lg bg-sage-50 px-2.5 py-1.5 text-[11px] font-medium text-forest-800 dark:bg-charcoal-900 dark:text-sage-200">
                     {acct.email}

@@ -155,7 +155,7 @@ const FAQS = [
 ];
 
 export default function LandingPage() {
-  const { t } = useLanguage();
+  const { t, tr } = useLanguage();
   const [activePortal, setActivePortal] = useState('citizen');
   const [openFaq, setOpenFaq] = useState(0);
 
@@ -165,22 +165,22 @@ export default function LandingPage() {
     <div className="min-h-screen bg-cream-100 text-charcoal-900 dark:bg-charcoal-950 dark:text-cream-100">
       {/* Top Navbar */}
       <header className="sticky top-0 z-40 border-b border-sage-200/70 bg-cream-100/85 backdrop-blur-md dark:border-charcoal-800 dark:bg-charcoal-950/85">
-        <div className="mx-auto flex max-w-7xl items-center justify-between px-5 py-3.5 sm:px-8">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-5 py-3.5 sm:px-8">
           <Link to="/" className="focus:outline-none">
             <BrandMark size="header" subtitle={t('landing.brandSubtitle')} />
           </Link>
 
-          <nav className="hidden items-center gap-7 text-sm font-medium text-charcoal-600 dark:text-sage-200/85 md:flex">
-            <a href="#portals" className="transition hover:text-forest-900 dark:hover:text-cream-50">
+          <nav className="hidden items-center gap-6 text-sm font-medium text-charcoal-600 dark:text-sage-200/85 lg:flex">
+            <a href="#portals" className="whitespace-normal break-words leading-snug transition hover:text-forest-900 dark:hover:text-cream-50">
               {t('landing.nav.portals')}
             </a>
-            <a href="#ai" className="transition hover:text-forest-900 dark:hover:text-cream-50">
+            <a href="#ai" className="whitespace-normal break-words leading-snug transition hover:text-forest-900 dark:hover:text-cream-50">
               {t('landing.nav.ai')}
             </a>
-            <a href="#trust" className="transition hover:text-forest-900 dark:hover:text-cream-50">
+            <a href="#trust" className="whitespace-normal break-words leading-snug transition hover:text-forest-900 dark:hover:text-cream-50">
               {t('landing.nav.trust')}
             </a>
-            <a href="#faq" className="transition hover:text-forest-900 dark:hover:text-cream-50">
+            <a href="#faq" className="whitespace-normal break-words leading-snug transition hover:text-forest-900 dark:hover:text-cream-50">
               {t('landing.nav.faq')}
             </a>
           </nav>
@@ -188,9 +188,9 @@ export default function LandingPage() {
           <div className="flex flex-wrap items-center gap-2">
             <LanguageToggle />
             <ThemeToggle />
-            <Link to="/login" className="btn-primary px-5 py-2.5 text-xs sm:text-sm">
+            <Link to="/login" className="btn-primary whitespace-normal break-words px-5 py-2.5 text-xs leading-snug sm:text-sm">
               {t('landing.nav.launchDemo')}
-              <ArrowRight className="h-3.5 w-3.5" />
+              <ArrowRight className="h-3.5 w-3.5 shrink-0" />
             </Link>
           </div>
         </div>
@@ -333,13 +333,13 @@ export default function LandingPage() {
                 key={portal.id}
                 type="button"
                 onClick={() => setActivePortal(portal.id)}
-                className={`inline-flex items-center gap-2 rounded-full px-5 py-2.5 text-sm font-semibold transition ${
+                className={`inline-flex items-center gap-2 whitespace-normal break-words rounded-full px-5 py-2.5 text-left text-sm font-semibold leading-snug transition ${
                   active
                     ? 'bg-forest-900 text-cream-50 shadow-soft dark:bg-marigold-400 dark:text-charcoal-950'
                     : 'border border-sage-200 bg-cream-50 text-charcoal-600 hover:bg-sage-100 dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-sage-200 dark:hover:bg-charcoal-700'
                 }`}
               >
-                <Icon className="h-4 w-4" />
+                <Icon className="h-4 w-4 shrink-0" />
                 {t(portal.labelKey)}
               </button>
             );
@@ -372,16 +372,16 @@ export default function LandingPage() {
                 ))}
               </ul>
               <div className="mt-7">
-                <Link to="/login" className="btn-primary text-sm">
+                <Link to="/login" className="btn-primary whitespace-normal break-words text-sm leading-snug">
                   {t(currentPortal.ctaKey)}
-                  <ArrowRight className="h-4 w-4" />
+                  <ArrowRight className="h-4 w-4 shrink-0" />
                 </Link>
               </div>
             </div>
 
             <div className="lg:col-span-5">
               <div className={`rounded-2xl p-6 shadow-elevated ${currentPortal.accent}`}>
-                <div className="flex items-center justify-between text-xs opacity-80">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs opacity-80">
                   <span>{t('landing.portals.previewHeader')}</span>
                   <span className="rounded-full border border-white/20 px-2 py-0.5 text-[10px]">
                     {t('landing.portals.simulated')}
@@ -390,11 +390,13 @@ export default function LandingPage() {
                 <div className="mt-6 grid grid-cols-2 gap-3 tabular-nums">
                   <div className="rounded-xl bg-white/10 p-3.5">
                     <div className="text-[11px] opacity-75">{t('landing.portals.roleScope')}</div>
-                    <div className="mt-1 text-base font-bold">{t(currentPortal.labelKey)}</div>
+                    <div className="mt-1 break-words text-base font-bold leading-snug">{t(currentPortal.labelKey)}</div>
                   </div>
                   <div className="rounded-xl bg-white/10 p-3.5">
                     <div className="text-[11px] opacity-75">{t('landing.portals.accessCheck')}</div>
-                    <div className="mt-1 text-base font-bold text-marigold-300">JWT + RBAC</div>
+                    <div className="mt-1 break-words text-base font-bold leading-snug text-marigold-300">
+                      {tr('Token + Role Guard', 'ಟೋಕನ್ + ಪಾತ್ರ ರಕ್ಷಣೆ')}
+                    </div>
                   </div>
                 </div>
                 <div className="mt-4 rounded-xl bg-white/10 p-4 text-xs leading-relaxed opacity-90">

@@ -1,6 +1,13 @@
 import React, { useEffect, useRef } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
+import {
+  translateDistrict,
+  translateShopName,
+  translateStatus,
+  translateZone,
+  useLanguage,
+} from '../../i18n';
 
 function getMarkerColor(shop) {
   if (shop.status === 'suspended') return '#B91C1C';
@@ -11,6 +18,7 @@ function getMarkerColor(shop) {
  * Interactive Leaflet map of fictional Karnataka & Bengaluru retail outlets.
  */
 export function KarnatakaMap({ shops = [], heightClass = 'h-[360px]' }) {
+  const { lang, tr } = useLanguage();
   const containerRef = useRef(null);
   const mapRef = useRef(null);
   const layerRef = useRef(null);
@@ -24,8 +32,11 @@ export function KarnatakaMap({ shops = [], heightClass = 'h-[360px]' }) {
       scrollWheelZoom: false,
     });
 
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      attribution: '&copy; OpenStreetMap contributors · Fictional CiviTrack demo markers',
+    const tileLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution:
+        lang === 'kn'
+          ? '&copy; OpenStreetMap ಕೊಡುಗೆದಾರರು · ಕಾಲ್ಪನಿಕ CiviTrack ಪ್ರದರ್ಶನ ಗುರುತುಗಳು'
+          : '&copy; OpenStreetMap contributors · Fictional CiviTrack demo markers',
       maxZoom: 18,
     }).addTo(map);
 
@@ -33,11 +44,12 @@ export function KarnatakaMap({ shops = [], heightClass = 'h-[360px]' }) {
     mapRef.current = map;
 
     return () => {
+      tileLayer.remove();
       map.remove();
       mapRef.current = null;
       layerRef.current = null;
     };
-  }, []);
+  }, [lang]);
 
   useEffect(() => {
     const layer = layerRef.current;
@@ -60,14 +72,20 @@ export function KarnatakaMap({ shops = [], heightClass = 'h-[360px]' }) {
         fillOpacity: 0.9,
       });
 
+      const statusLabel = translateStatus(shop.status, lang);
+      const healthLabel =
+        Number(shop.compliance_score) >= 90
+          ? tr('Healthy', 'ಉತ್ತಮ')
+          : tr('Watchlist', 'ಗಮನ ಪಟ್ಟಿ');
+
       marker.bindPopup(
         `<div style="font-family: Manrope, sans-serif; min-width: 190px;">
-          <div style="font-weight: 800; color: #133429; margin-bottom: 2px;">${shop.name}</div>
-          <div style="font-size: 12px; color: #3B4842;">${shop.zone}, ${shop.district}</div>
+          <div style="font-weight: 800; color: #133429; margin-bottom: 2px;">${translateShopName(shop.name, lang)}</div>
+          <div style="font-size: 12px; color: #3B4842;">${translateZone(shop.zone, lang)}, ${translateDistrict(shop.district, lang)}</div>
           <div style="font-size: 12px; margin-top: 6px;">
-            Status: <strong>${String(shop.status || '').replace(/_/g, ' ')}</strong><br/>
-            Compliance: <strong>${shop.compliance_score}%</strong> (${Number(shop.compliance_score) >= 90 ? 'Healthy' : 'Watchlist'})<br/>
-            <span style="color:#6B7280;font-size:11px;">Simulated demo outlet (${shop.shop_code})</span>
+            ${tr('Status:', 'ಸ್ಥಿತಿ:')} <strong>${statusLabel}</strong><br/>
+            ${tr('Compliance:', 'ಅನುಸರಣೆ:')} <strong>${shop.compliance_score}%</strong> (${healthLabel})<br/>
+            <span style="color:#6B7280;font-size:11px;">${tr('Simulated demo outlet', 'ಸಿಮ್ಯುಲೇಟೆಡ್ ಡೆಮೊ ಅಂಗಡಿ')} (${shop.shop_code})</span>
           </div>
         </div>`
       );
@@ -78,7 +96,7 @@ export function KarnatakaMap({ shops = [], heightClass = 'h-[360px]' }) {
     if (bounds.length > 1) {
       map.fitBounds(bounds, { padding: [36, 36] });
     }
-  }, [shops]);
+  }, [shops, lang, tr]);
 
   return (
     <div className="overflow-hidden rounded-2xl border border-sage-200 dark:border-charcoal-700">
@@ -86,16 +104,19 @@ export function KarnatakaMap({ shops = [], heightClass = 'h-[360px]' }) {
       <div className="flex flex-wrap items-center justify-between gap-2 border-t border-sage-200/80 bg-cream-50 px-4 py-2 text-[11px] text-charcoal-600 dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-sage-300">
         <div className="flex flex-wrap items-center gap-4">
           <span className="inline-flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5 rounded-full bg-[#2D6A4F]" /> Green: Compliance &ge; 90%
+            <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-[#2D6A4F]" />
+            {tr('Green: Compliance ≥ 90%', 'ಹಸಿರು: ಅನುಸರಣೆ ≥ 90%')}
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5 rounded-full bg-[#D99326]" /> Amber: Watchlist &lt; 90%
+            <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-[#D99326]" />
+            {tr('Amber: Watchlist < 90%', 'ಹಳದಿ: ಗಮನ ಪಟ್ಟಿ < 90%')}
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5 rounded-full bg-[#B91C1C]" /> Suspended
+            <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-[#B91C1C]" />
+            {tr('Suspended', 'ಅಮಾನತು')}
           </span>
         </div>
-        <span>Illustrative simulated shop locations (Karnataka &amp; Bengaluru)</span>
+        <span>{tr('Illustrative simulated shop locations (Karnataka & Bengaluru)', 'ಮಾದರಿ ಸಿಮ್ಯುಲೇಟೆಡ್ ಅಂಗಡಿ ಸ್ಥಳಗಳು (ಕರ್ನಾಟಕ ಮತ್ತು ಬೆಂಗಳೂರು)')}</span>
       </div>
     </div>
   );

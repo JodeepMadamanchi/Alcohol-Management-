@@ -13,39 +13,55 @@ import {
   Trash2,
   Upload,
 } from 'lucide-react';
+import { useLanguage } from '../../i18n';
 
 const LOW_LUMA_THRESHOLD = 42;
 
-function IdlePlaceholder() {
+function IdlePlaceholder({ tr }) {
   return (
     <div className="flex h-full w-full flex-col items-center justify-center bg-[#F2F1EB] px-6 text-center dark:bg-charcoal-900">
       <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-[#E2DFD5] bg-white text-charcoal-500 dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-sage-300">
         <Camera className="h-6 w-6" />
       </div>
-      <p className="mt-3 max-w-[280px] text-xs font-semibold leading-relaxed text-charcoal-700 dark:text-sage-200">
-        Click <strong>Open Live Camera</strong> or <strong>Take / Upload Selfie</strong> to capture a RAM-only frame.
+      <p className="mt-3 max-w-[300px] text-xs font-semibold leading-relaxed text-charcoal-700 dark:text-sage-200">
+        {tr(
+          <>Click <strong>Open Live Camera</strong> or <strong>Take / Upload Selfie</strong> to capture a RAM-only frame.</>,
+          <>RAM-ಮಾತ್ರ ಫ್ರೇಮ್ ಸೆರೆಹಿಡಿಯಲು <strong>ಲೈವ್ ಕ್ಯಾಮೆರಾ ತೆರೆಯಿರಿ</strong> ಅಥವಾ <strong>ಸೆಲ್ಫಿ ತೆಗೆಯಿರಿ / ಅಪ್‌ಲೋಡ್ ಮಾಡಿ</strong> ಕ್ಲಿಕ್ ಮಾಡಿ.</>
+        )}
       </p>
-      <p className="mt-1 max-w-[260px] text-[11px] text-charcoal-500 dark:text-sage-300/75">
-        No placeholder verification is allowed. A real frame is required to run the match.
+      <p className="mt-1 max-w-[280px] text-[11px] leading-relaxed text-charcoal-500 dark:text-sage-300/75">
+        {tr(
+          'No placeholder verification is allowed. A real frame is required to run the match.',
+          'ನಕಲಿ/ಪ್ಲೇಸ್‌ಹೋಲ್ಡರ್ ಪರಿಶೀಲನೆಗೆ ಅನುಮತಿಯಿಲ್ಲ. ಹೊಂದಾಣಿಕೆ ನಡೆಸಲು ನಿಜವಾದ ಫ್ರೇಮ್ ಅಗತ್ಯವಿದೆ.'
+        )}
       </p>
     </div>
   );
 }
 
-function PurgedResultPlaceholder({ matchState }) {
+function PurgedResultPlaceholder({ matchState, tr }) {
   const title =
     matchState === 'match'
-      ? 'Verified — Frame Purged'
+      ? tr('Verified — Frame Purged', 'ಪರಿಶೀಲಿತ — ಫ್ರೇಮ್ ಅಳಿಸಲಾಗಿದೆ')
       : matchState === 'mismatch'
-        ? 'Blocked — Frame Purged'
-        : 'Retry Required — Frame Purged';
+        ? tr('Blocked — Frame Purged', 'ನಿರ್ಬಂಧಿಸಲಾಗಿದೆ — ಫ್ರೇಮ್ ಅಳಿಸಲಾಗಿದೆ')
+        : tr('Retry Required — Frame Purged', 'ಮರುಪ್ರಯತ್ನ ಅಗತ್ಯ — ಫ್ರೇಮ್ ಅಳಿಸಲಾಗಿದೆ');
 
   const subtitle =
     matchState === 'match'
-      ? 'Temporary selfie matched in RAM and immediately cleared (0 bytes retained).'
+      ? tr(
+          'Temporary selfie matched in RAM and immediately cleared (0 bytes retained).',
+          'ತಾತ್ಕಾಲಿಕ ಸೆಲ್ಫಿಯನ್ನು RAM ನಲ್ಲಿ ಹೊಂದಾಣಿಕೆ ಮಾಡಿ ತಕ್ಷಣ ಅಳಿಸಲಾಗಿದೆ (0 ಬೈಟ್ಸ್ ಸಂಗ್ರಹ).'
+        )
       : matchState === 'mismatch'
-        ? 'Face mismatch or spoof detected. Temporary frame cleared from RAM (0 bytes retained).'
-        : 'Dim lighting or uncertain confidence. Upload a clearer selfie or open live camera to retry.';
+        ? tr(
+            'Face mismatch or spoof detected. Temporary frame cleared from RAM (0 bytes retained).',
+            'ಮುಖ ಹೊಂದಿಕೆಯಾಗಿಲ್ಲ ಅಥವಾ ಸ್ಪೂಫ್ ಪತ್ತೆಯಾಗಿದೆ. ತಾತ್ಕಾಲಿಕ ಫ್ರೇಮ್ RAM ನಿಂದ ಅಳಿಸಲಾಗಿದೆ (0 ಬೈಟ್ಸ್ ಸಂಗ್ರಹ).'
+          )
+        : tr(
+            'Dim lighting or uncertain confidence. Upload a clearer selfie or open live camera to retry.',
+            'ಮಂದ ಬೆಳಕು ಅಥವಾ ಅಸ್ಪಷ್ಟ ಹೊಂದಾಣಿಕೆ. ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಲು ಸ್ಪಷ್ಟ ಸೆಲ್ಫಿ ಅಪ್‌ಲೋಡ್ ಮಾಡಿ ಅಥವಾ ಲೈವ್ ಕ್ಯಾಮೆರಾ ತೆರೆಯಿರಿ.'
+          );
 
   const iconClass =
     matchState === 'match'
@@ -60,7 +76,7 @@ function PurgedResultPlaceholder({ matchState }) {
         <Trash2 className="h-5 w-5" />
       </div>
       <p className="mt-3 text-xs font-bold text-[#0B3423] dark:text-cream-50">{title}</p>
-      <p className="mt-1 max-w-[290px] text-[11px] leading-relaxed text-charcoal-600 dark:text-sage-300/80">
+      <p className="mt-1 max-w-[300px] text-[11px] leading-relaxed text-charcoal-600 dark:text-sage-300/80">
         {subtitle}
       </p>
     </div>
@@ -78,18 +94,30 @@ function CornerBrackets({ colorClass }) {
   );
 }
 
-function mapCameraError(err) {
+function mapCameraError(err, tr) {
   const name = err?.name || '';
   if (name === 'NotAllowedError' || name === 'SecurityError' || name === 'PermissionDeniedError') {
-    return 'Camera blocked by browser or embedded preview sandbox. Open the app in a new tab / allow camera permission, or use Take / Upload Selfie below.';
+    return tr(
+      'Camera blocked by browser or embedded preview sandbox. Open the app in a new tab / allow camera permission, or use Take / Upload Selfie below.',
+      'ಬ್ರೌಸರ್ ಅಥವಾ ಎಂಬೆಡೆಡ್ ಪ್ರಿವ್ಯೂ ಸ್ಯಾಂಡ್‌ಬಾಕ್ಸ್ ಕ್ಯಾಮೆರಾವನ್ನು ನಿರ್ಬಂಧಿಸಿದೆ. ಹೊಸ ಟ್ಯಾಬ್‌ನಲ್ಲಿ ತೆರೆಯಿರಿ / ಕ್ಯಾಮೆರಾ ಅನುಮತಿ ನೀಡಿ, ಅಥವಾ ಕೆಳಗಿನ ಸೆಲ್ಫಿ ತೆಗೆಯಿರಿ / ಅಪ್‌ಲೋಡ್ ಮಾಡಿ ಆಯ್ಕೆಯನ್ನು ಬಳಸಿ.'
+    );
   }
   if (name === 'NotFoundError' || name === 'DevicesNotFoundError') {
-    return 'No webcam detected on this device. Use Take / Upload Selfie below instead.';
+    return tr(
+      'No webcam detected on this device. Use Take / Upload Selfie below instead.',
+      'ಈ ಸಾಧನದಲ್ಲಿ ವೆಬ್‌ಕ್ಯಾಮ್ ಪತ್ತೆಯಾಗಿಲ್ಲ. ಬದಲಿಗೆ ಕೆಳಗಿನ ಸೆಲ್ಫಿ ತೆಗೆಯಿರಿ / ಅಪ್‌ಲೋಡ್ ಮಾಡಿ ಬಳಸಿ.'
+    );
   }
   if (name === 'NotReadableError' || name === 'TrackStartError') {
-    return 'Camera is already in use by another app. Close it and retry, or use Take / Upload Selfie below.';
+    return tr(
+      'Camera is already in use by another app. Close it and retry, or use Take / Upload Selfie below.',
+      'ಕ್ಯಾಮೆರಾ ಈಗಾಗಲೇ ಮತ್ತೊಂದು ಆಪ್‌ನಲ್ಲಿ ಬಳಕೆಯಲ್ಲಿದೆ. ಅದನ್ನು ಮುಚ್ಚಿ ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ, ಅಥವಾ ಕೆಳಗಿನ ಸೆಲ್ಫಿ ತೆಗೆಯಿರಿ / ಅಪ್‌ಲೋಡ್ ಮಾಡಿ ಬಳಸಿ.'
+    );
   }
-  return 'Could not access the camera on this device. Use Take / Upload Selfie below instead.';
+  return tr(
+    'Could not access the camera on this device. Use Take / Upload Selfie below instead.',
+    'ಈ ಸಾಧನದ ಕ್ಯಾಮೆರಾವನ್ನು ಪ್ರವೇಶಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ. ಬದಲಿಗೆ ಕೆಳಗಿನ ಸೆಲ್ಫಿ ತೆಗೆಯಿರಿ / ಅಪ್‌ಲೋಡ್ ಮಾಡಿ ಬಳಸಿ.'
+  );
 }
 
 export function LiveFaceMatchCard({
@@ -104,6 +132,7 @@ export function LiveFaceMatchCard({
   onInvalidateMatch,
   onReset,
 }) {
+  const { tr } = useLanguage();
   const videoRef = useRef(null);
   const streamRef = useRef(null);
   const fileInputRef = useRef(null);
@@ -255,7 +284,10 @@ export function LiveFaceMatchCard({
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
       stopCamera();
       setCameraError(
-        'Camera blocked by browser or embedded preview sandbox. Open the app in a new tab / allow camera permission, or use Take / Upload Selfie below.'
+        tr(
+          'Camera blocked by browser or embedded preview sandbox. Open the app in a new tab / allow camera permission, or use Take / Upload Selfie below.',
+          'ಬ್ರೌಸರ್ ಅಥವಾ ಎಂಬೆಡೆಡ್ ಪ್ರಿವ್ಯೂ ಸ್ಯಾಂಡ್‌ಬಾಕ್ಸ್ ಕ್ಯಾಮೆರಾವನ್ನು ನಿರ್ಬಂಧಿಸಿದೆ. ಹೊಸ ಟ್ಯಾಬ್‌ನಲ್ಲಿ ತೆರೆಯಿರಿ / ಕ್ಯಾಮೆರಾ ಅನುಮತಿ ನೀಡಿ, ಅಥವಾ ಕೆಳಗಿನ ಸೆಲ್ಫಿ ತೆಗೆಯಿರಿ / ಅಪ್‌ಲೋಡ್ ಮಾಡಿ ಆಯ್ಕೆಯನ್ನು ಬಳಸಿ.'
+        )
       );
       setCameraErrorDetail('UnavailableError: navigator.mediaDevices.getUserMedia is not available in this context.');
       return;
@@ -295,7 +327,7 @@ export function LiveFaceMatchCard({
       setHasCompletedRealScan(false);
       setRamCleared(false);
       setAvgBrightness(null);
-      setCameraError(mapCameraError(err));
+      setCameraError(mapCameraError(err, tr));
       const errName = err?.name || 'Error';
       const errMessage = err?.message || String(err || 'Unknown camera error');
       setCameraErrorDetail(`${errName}: ${errMessage}`);
@@ -388,7 +420,12 @@ export function LiveFaceMatchCard({
     // Immediately verify we can capture an actual real frame before starting
     const captured = sampleBrightnessFromCanvas();
     if (!captured.ok) {
-      setCameraError('No valid video or selfie frame is ready yet. Open the live camera or upload a selfie first.');
+      setCameraError(
+        tr(
+          'No valid video or selfie frame is ready yet. Open the live camera or upload a selfie first.',
+          'ಯಾವುದೇ ಮಾನ್ಯ ವೀಡಿಯೊ ಅಥವಾ ಸೆಲ್ಫಿ ಫ್ರೇಮ್ ಸಿದ್ಧವಾಗಿಲ್ಲ. ಮೊದಲು ಲೈವ್ ಕ್ಯಾಮೆರಾ ತೆರೆಯಿರಿ ಅಥವಾ ಸೆಲ್ಫಿ ಅಪ್‌ಲೋಡ್ ಮಾಡಿ.'
+        )
+      );
       setHasCompletedRealScan(false);
       onInvalidateMatch?.();
       return;
@@ -404,20 +441,20 @@ export function LiveFaceMatchCard({
     // Stage 1: 0 - 0.8s
     setScanStage(1);
     setScanProgress(22);
-    setScanLabel('Checking framing & lighting...');
+    setScanLabel('stage1');
 
     const t1 = setTimeout(() => {
       // Stage 2: 0.8 - 1.7s
       setScanStage(2);
       setScanProgress(62);
-      setScanLabel('Running liveness & anti-spoof check...');
+      setScanLabel('stage2');
     }, 800);
 
     const t2 = setTimeout(() => {
       // Stage 3: 1.7 - 2.5s — briefly freeze the actual captured frame for verdict overlay
       setScanStage(3);
       setScanProgress(92);
-      setScanLabel('Matching against offline VC photo in RAM...');
+      setScanLabel('stage3');
       if (captured.dataUrl) {
         setSnapshotUrl(captured.dataUrl);
       }
@@ -498,6 +535,15 @@ export function LiveFaceMatchCard({
 
   const runDisabled = matchState === 'scanning' || !hasRealFrame;
 
+  const scanLabelText =
+    scanLabel === 'stage1'
+      ? tr('Checking framing & lighting...', 'ಫ್ರೇಮಿಂಗ್ ಮತ್ತು ಬೆಳಕನ್ನು ಪರಿಶೀಲಿಸಲಾಗುತ್ತಿದೆ...')
+      : scanLabel === 'stage2'
+        ? tr('Running liveness & anti-spoof check...', 'ಲೈವ್‌ನೆಸ್ ಮತ್ತು ಆಂಟಿ-ಸ್ಪೂಫ್ ಪರಿಶೀಲನೆ ನಡೆಯುತ್ತಿದೆ...')
+        : scanLabel === 'stage3'
+          ? tr('Matching against offline VC photo in RAM...', 'RAM ನಲ್ಲಿ ಆಫ್‌ಲೈನ್ VC ಫೋಟೋದೊಂದಿಗೆ ಹೊಂದಾಣಿಕೆ ಮಾಡಲಾಗುತ್ತಿದೆ...')
+          : scanLabel;
+
   return (
     <section className="rounded-2xl border border-[#E5E3DA] bg-white p-5 shadow-soft dark:border-charcoal-700 dark:bg-charcoal-900">
       {/* Hidden offscreen canvas used strictly in volatile RAM for brightness sampling & brief snapshot */}
@@ -515,16 +561,19 @@ export function LiveFaceMatchCard({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 className="text-sm font-extrabold tracking-tight text-[#0B3423] dark:text-cream-50">
-            Step 2 · In-Memory 1:1 Live Face Match
+            {tr('Step 2 · In-Memory 1:1 Live Face Match', 'ಹಂತ 2 · ಮೆಮೊರಿ-ಮಾತ್ರ 1:1 ಲೈವ್ ಮುಖ ಹೊಂದಾಣಿಕೆ')}
           </h2>
-          <p className="mt-0.5 text-xs text-charcoal-600 dark:text-sage-300">
-            Demo: Live camera capture is real; identity match against the offline VC photo is simulated in-browser with zero upload.
+          <p className="mt-0.5 text-xs leading-relaxed text-charcoal-600 dark:text-sage-300">
+            {tr(
+              'Demo: Live camera capture is real; identity match against the offline VC photo is simulated in-browser with zero upload.',
+              'ಡೆಮೊ: ಲೈವ್ ಕ್ಯಾಮೆರಾ ಸೆರೆಹಿಡಿಯುವಿಕೆ ನಿಜವಾದದ್ದು; ಆಫ್‌ಲೈನ್ VC ಫೋಟೋದೊಂದಿಗಿನ ಗುರುತಿನ ಹೊಂದಾಣಿಕೆಯನ್ನು ಯಾವುದೇ ಅಪ್‌ಲೋಡ್ ಇಲ್ಲದೆ ಬ್ರೌಸರ್‌ನಲ್ಲಿ ಸಿಮ್ಯುಲೇಟ್ ಮಾಡಲಾಗಿದೆ.'
+            )}
           </p>
         </div>
         {!isAltId && !locked && cameraActive && hasLiveVideoFrame && (
           <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-800 dark:border-emerald-900/60 dark:bg-emerald-950/40 dark:text-emerald-200">
             <span className="h-2 w-2 rounded-full bg-emerald-600" />
-            Live Feed
+            {tr('Live Feed', 'ಲೈವ್ ಫೀಡ್')}
           </span>
         )}
       </div>
@@ -535,10 +584,16 @@ export function LiveFaceMatchCard({
           <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#0B3423] dark:text-marigold-300" />
           <div>
             <div className="font-bold text-[#0B3423] dark:text-cream-50">
-              Automated face match unavailable for un-scanned physical ID — visual check logged.
+              {tr(
+                'Automated face match unavailable for un-scanned physical ID — visual check logged.',
+                'ಸ್ಕ್ಯಾನ್ ಮಾಡದ ಭೌತಿಕ ಗುರುತಿನ ಚೀಟಿಗೆ ಸ್ವಯಂಚಾಲಿತ ಮುಖ ಹೊಂದಾಣಿಕೆ ಲಭ್ಯವಿಲ್ಲ — ದೃಶ್ಯ ಪರಿಶೀಲನೆ ದಾಖಲಾಗಿದೆ.'
+              )}
             </div>
-            <p className="mt-1 text-charcoal-600 dark:text-sage-300">
-              Confirm visual 21+ age check in Step 1 above. Zero camera images or ID scans are captured.
+            <p className="mt-1 leading-relaxed text-charcoal-600 dark:text-sage-300">
+              {tr(
+                'Confirm visual 21+ age check in Step 1 above. Zero camera images or ID scans are captured.',
+                'ಮೇಲಿನ ಹಂತ 1 ರಲ್ಲಿ 21+ ದೃಶ್ಯ ವಯಸ್ಸಿನ ಪರಿಶೀಲನೆಯನ್ನು ದೃಢೀಕರಿಸಿ. ಯಾವುದೇ ಕ್ಯಾಮೆರಾ ಚಿತ್ರಗಳು ಅಥವಾ ID ಸ್ಕ್ಯಾನ್‌ಗಳನ್ನು ಸೆರೆಹಿಡಿಯಲಾಗುವುದಿಲ್ಲ.'
+              )}
             </p>
           </div>
         </div>
@@ -548,15 +603,18 @@ export function LiveFaceMatchCard({
       {!isAltId && locked && (
         <div className="mt-4 flex flex-col items-center justify-center rounded-xl border border-dashed border-[#D6D3C8] bg-[#FAF9F5] px-6 py-10 text-center dark:border-charcoal-700 dark:bg-charcoal-800/40">
           <Lock className="h-5 w-5 text-charcoal-400" />
-          <p className="mt-2 text-xs font-bold text-charcoal-700 dark:text-sage-200">
+          <p className="mt-2 text-xs font-bold leading-snug text-charcoal-700 dark:text-sage-200">
             {isNoCredential
-              ? 'Step 2 locked — no valid credential presented.'
+              ? tr('Step 2 locked — no valid credential presented.', 'ಹಂತ 2 ಲಾಕ್ ಆಗಿದೆ — ಮಾನ್ಯ ಗುರುತಿನ ದಾಖಲೆ ನೀಡಿಲ್ಲ.')
               : isMinor && step1Complete
-                ? 'Step 2 skipped — Minor (Under 21) blocked at Step 1.'
-                : 'Complete Step 1 to unlock in-memory live face match.'}
+                ? tr('Step 2 skipped — Minor (Under 21) blocked at Step 1.', 'ಹಂತ 2 ಬಿಟ್ಟುಬಿಡಲಾಗಿದೆ — ಅಪ್ರಾಪ್ತ (21 ವರ್ಷಕ್ಕಿಂತ ಕಡಿಮೆ) ಹಂತ 1 ರಲ್ಲಿ ನಿರ್ಬಂಧಿಸಲಾಗಿದೆ.')
+                : tr('Complete Step 1 to unlock in-memory live face match.', 'ಮೆಮೊರಿ-ಮಾತ್ರ ಲೈವ್ ಮುಖ ಹೊಂದಾಣಿಕೆ ಅನ್‌ಲಾಕ್ ಮಾಡಲು ಹಂತ 1 ಪೂರ್ಣಗೊಳಿಸಿ.')}
           </p>
-          <p className="mt-1 text-[11px] text-charcoal-500 dark:text-sage-300/70">
-            Signed photo is only loaded into volatile RAM during an active verification.
+          <p className="mt-1 text-[11px] leading-relaxed text-charcoal-500 dark:text-sage-300/70">
+            {tr(
+              'Signed photo is only loaded into volatile RAM during an active verification.',
+              'ಸಕ್ರಿಯ ಪರಿಶೀಲನೆಯ ಸಮಯದಲ್ಲಿ ಮಾತ್ರ ಸಹಿ ಮಾಡಿದ ಫೋಟೋವನ್ನು ತಾತ್ಕಾಲಿಕ RAM ನಲ್ಲಿ ಲೋಡ್ ಮಾಡಲಾಗುತ್ತದೆ.'
+            )}
           </p>
         </div>
       )}
@@ -589,7 +647,7 @@ export function LiveFaceMatchCard({
             <img
               ref={selfieImgRef}
               src={selfieUrl}
-              alt="Temporary selfie held in RAM"
+              alt={tr('Temporary selfie held in RAM', 'RAM ನಲ್ಲಿರುವ ತಾತ್ಕಾಲಿಕ ಸೆಲ್ಫಿ')}
               onLoad={(e) => {
                 if (e.currentTarget.naturalWidth > 0) {
                   setHasUploadedSelfie(true);
@@ -597,7 +655,12 @@ export function LiveFaceMatchCard({
               }}
               onError={() => {
                 revokeSelfie();
-                setCameraError('Could not load the selected image file. Please try another photo.');
+                setCameraError(
+                  tr(
+                    'Could not load the selected image file. Please try another photo.',
+                    'ಆಯ್ಕೆ ಮಾಡಿದ ಚಿತ್ರ ಫೈಲ್ ಲೋಡ್ ಮಾಡಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ. ದಯವಿಟ್ಟು ಬೇರೆ ಫೋಟೋ ಪ್ರಯತ್ನಿಸಿ.'
+                  )
+                );
                 setCameraErrorDetail('ImageLoadError: Selected file could not be decoded as an image.');
                 onInvalidateMatch?.();
               }}
@@ -613,7 +676,7 @@ export function LiveFaceMatchCard({
           {showSnapshot && (
             <img
               src={snapshotUrl}
-              alt="Temporary verification snapshot in RAM"
+              alt={tr('Temporary verification snapshot in RAM', 'RAM ನಲ್ಲಿರುವ ತಾತ್ಕಾಲಿಕ ಪರಿಶೀಲನಾ ಸ್ನ್ಯಾಪ್‌ಶಾಟ್')}
               className={`h-full w-full object-cover ${
                 completed && matchState === 'low_light' ? 'brightness-50 contrast-75' : ''
               }`}
@@ -621,11 +684,11 @@ export function LiveFaceMatchCard({
           )}
 
           {/* Clean Neutral Post-Purge Card (selfie flow after RAM wipe) */}
-          {showPurgedCard && <PurgedResultPlaceholder matchState={matchState} />}
+          {showPurgedCard && <PurgedResultPlaceholder matchState={matchState} tr={tr} />}
 
           {/* Clean Idle Placeholder (no overlapping guide box or fake badge) */}
           {!showLiveVideoReady && !showSelfieReady && !showSnapshot && !showPurgedCard && (
-            <IdlePlaceholder />
+            <IdlePlaceholder tr={tr} />
           )}
 
           {/* Low-light tint overlay only on an active frame */}
@@ -654,9 +717,9 @@ export function LiveFaceMatchCard({
           {/* Live Stage Pill */}
           {matchState === 'scanning' && (
             <div className="absolute inset-x-3 bottom-3 space-y-1.5 rounded-xl bg-[#0B3423]/92 px-3 py-2 text-white backdrop-blur-sm">
-              <div className="flex items-center justify-between text-[11px] font-semibold">
-                <span>{scanLabel}</span>
-                <span className="tabular-nums text-[#C8DBD1]">{scanProgress}%</span>
+              <div className="flex items-center justify-between gap-2 text-[11px] font-semibold">
+                <span className="leading-snug">{scanLabelText}</span>
+                <span className="shrink-0 tabular-nums text-[#C8DBD1]">{scanProgress}%</span>
               </div>
               <div className="h-1 w-full overflow-hidden rounded-full bg-white/20">
                 <div
@@ -671,7 +734,7 @@ export function LiveFaceMatchCard({
           {completed && (
             <div className="pointer-events-none absolute left-3 top-3">
               <span
-                className={`rounded-full px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wide shadow-sm ${
+                className={`rounded-full px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wide shadow-sm whitespace-normal break-words ${
                   matchState === 'match'
                     ? 'bg-emerald-600 text-white'
                     : matchState === 'mismatch'
@@ -680,10 +743,10 @@ export function LiveFaceMatchCard({
                 }`}
               >
                 {matchState === 'match'
-                  ? 'Match Verified'
+                  ? tr('Match Verified', 'ಹೊಂದಾಣಿಕೆ ದೃಢೀಕರಿಸಲಾಗಿದೆ')
                   : matchState === 'mismatch'
-                    ? 'Liveness Failed'
-                    : 'Low Confidence'}
+                    ? tr('Liveness Failed', 'ಲೈವ್‌ನೆಸ್ ವಿಫಲ')
+                    : tr('Low Confidence', 'ಕಡಿಮೆ ಸ್ಪಷ್ಟತೆ')}
               </span>
             </div>
           )}
@@ -691,7 +754,7 @@ export function LiveFaceMatchCard({
           {/* Sampled Brightness Readout (only during or after a real scan) */}
           {avgBrightness !== null && (matchState === 'scanning' || completed) && (
             <div className="pointer-events-none absolute right-3 top-3 rounded-full bg-black/55 px-2.5 py-0.5 text-[10px] font-semibold tabular-nums text-white">
-              Avg luma: {avgBrightness}/255
+              {tr('Avg luma:', 'ಸರಾಸರಿ ಬೆಳಕು:')} {avgBrightness}/255
             </div>
           )}
         </div>
@@ -717,47 +780,52 @@ export function LiveFaceMatchCard({
             type="button"
             onClick={handleOpenLiveCamera}
             disabled={matchState === 'scanning'}
-            className="inline-flex items-center justify-center gap-2 rounded-full border border-[#0B3423]/25 bg-white px-4 py-2 text-xs font-bold text-[#0B3423] transition hover:bg-[#F1F5F2] disabled:opacity-50 dark:border-charcoal-600 dark:bg-charcoal-800 dark:text-cream-100 dark:hover:bg-charcoal-700"
+            className="inline-flex min-h-[38px] items-center justify-center gap-2 rounded-full border border-[#0B3423]/25 bg-white px-4 py-2 text-center text-xs font-bold leading-snug text-[#0B3423] whitespace-normal break-words transition hover:bg-[#F1F5F2] disabled:opacity-50 dark:border-charcoal-600 dark:bg-charcoal-800 dark:text-cream-100 dark:hover:bg-charcoal-700"
           >
-            <Camera className="h-3.5 w-3.5" />
-            {cameraActive ? 'Restart Live Camera' : 'Open Live Camera'}
+            <Camera className="h-3.5 w-3.5 shrink-0" />
+            {cameraActive
+              ? tr('Restart Live Camera', 'ಲೈವ್ ಕ್ಯಾಮೆರಾ ಮರುಪ್ರಾರಂಭಿಸಿ')
+              : tr('Open Live Camera', 'ಲೈವ್ ಕ್ಯಾಮೆರಾ ತೆರೆಯಿರಿ')}
           </button>
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
             disabled={matchState === 'scanning'}
-            className="inline-flex items-center justify-center gap-2 rounded-full border border-[#D6D3C8] bg-white px-4 py-2 text-xs font-semibold text-charcoal-700 transition hover:bg-[#F3F2EC] disabled:opacity-50 dark:border-charcoal-600 dark:bg-charcoal-800 dark:text-sage-200 dark:hover:bg-charcoal-700"
+            className="inline-flex min-h-[38px] items-center justify-center gap-2 rounded-full border border-[#D6D3C8] bg-white px-4 py-2 text-center text-xs font-semibold leading-snug text-charcoal-700 whitespace-normal break-words transition hover:bg-[#F3F2EC] disabled:opacity-50 dark:border-charcoal-600 dark:bg-charcoal-800 dark:text-sage-200 dark:hover:bg-charcoal-700"
           >
-            <Upload className="h-3.5 w-3.5" />
-            Take / Upload Selfie
+            <Upload className="h-3.5 w-3.5 shrink-0" />
+            {tr('Take / Upload Selfie', 'ಸೆಲ್ಫಿ ತೆಗೆಯಿರಿ / ಅಪ್‌ಲೋಡ್ ಮಾಡಿ')}
           </button>
         </div>
 
         {/* Liveness Status Chip — only after a real frame was scanned */}
         {completed && matchState === 'match' && (
-          <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-800 dark:border-emerald-900/60 dark:bg-emerald-950/40 dark:text-emerald-200">
+          <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-bold leading-snug text-emerald-800 dark:border-emerald-900/60 dark:bg-emerald-950/40 dark:text-emerald-200">
             <CheckCircle2 className="h-4 w-4 shrink-0" />
-            Liveness: Real Person ✓
+            {tr('Liveness: Real Person ✓', 'ಲೈವ್‌ನೆಸ್: ನಿಜವಾದ ವ್ಯಕ್ತಿ ✓')}
           </div>
         )}
         {completed && matchState === 'mismatch' && (
-          <div className="flex items-center gap-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-bold text-red-800 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-200">
+          <div className="flex items-center gap-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-bold leading-snug text-red-800 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-200">
             <ShieldAlert className="h-4 w-4 shrink-0" />
-            Liveness Failed — Photo/Video Suspected
+            {tr('Liveness Failed — Photo/Video Suspected', 'ಲೈವ್‌ನೆಸ್ ವಿಫಲ — ಫೋಟೋ/ವೀಡಿಯೊ ಶಂಕೆ')}
           </div>
         )}
         {completed && matchState === 'low_light' && (
-          <div className="flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-bold text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-200">
+          <div className="flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-bold leading-snug text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-200">
             <AlertTriangle className="h-4 w-4 shrink-0" />
-            Low Confidence — Dim Lighting / Retry or Use Backup ID
+            {tr('Low Confidence — Dim Lighting / Retry or Use Backup ID', 'ಕಡಿಮೆ ಸ್ಪಷ್ಟತೆ — ಮಂದ ಬೆಳಕು / ಮರುಪ್ರಯತ್ನಿಸಿ ಅಥವಾ ಬ್ಯಾಕಪ್ ID ಬಳಸಿ')}
           </div>
         )}
 
         {/* RAM Purge Confirmation Bar — only after a real frame was scanned & cleared */}
         {completed && ramCleared && (
-          <div className="flex items-center gap-2 rounded-xl border border-[#D8E2DC] bg-[#F1F5F2] px-3 py-2 text-[11px] font-semibold text-[#0B3423] dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-sage-200">
+          <div className="flex items-center gap-2 rounded-xl border border-[#D8E2DC] bg-[#F1F5F2] px-3 py-2 text-[11px] font-semibold leading-snug text-[#0B3423] dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-sage-200">
             <Trash2 className="h-3.5 w-3.5 shrink-0" />
-            Frame matched in RAM · Image &amp; canvas buffer cleared (0 bytes stored)
+            {tr(
+              'Frame matched in RAM · Image & canvas buffer cleared (0 bytes stored)',
+              'RAM ನಲ್ಲಿ ಫ್ರೇಮ್ ಹೊಂದಾಣಿಕೆ ಪೂರ್ಣ · ಚಿತ್ರ ಮತ್ತು ಕ್ಯಾನ್ವಾಸ್ ಬಫರ್ ಅಳಿಸಲಾಗಿದೆ (0 ಬೈಟ್ಸ್ ಸಂಗ್ರಹ)'
+            )}
           </div>
         )}
 
@@ -768,45 +836,48 @@ export function LiveFaceMatchCard({
               type="button"
               disabled={runDisabled}
               onClick={handleRunLiveMatch}
-              className="inline-flex flex-1 items-center justify-center gap-2 rounded-full bg-[#0B3423] px-5 py-2.5 text-xs font-bold text-white transition hover:bg-[#134631] disabled:cursor-not-allowed disabled:bg-[#C8CEC9] disabled:text-charcoal-600 dark:bg-marigold-400 dark:text-charcoal-950 dark:hover:bg-marigold-300 dark:disabled:bg-charcoal-700 dark:disabled:text-sage-400"
+              className="inline-flex min-h-[40px] flex-1 items-center justify-center gap-2 rounded-full bg-[#0B3423] px-5 py-2.5 text-center text-xs font-bold leading-snug text-white whitespace-normal break-words transition hover:bg-[#134631] disabled:cursor-not-allowed disabled:bg-[#C8CEC9] disabled:text-charcoal-600 dark:bg-marigold-400 dark:text-charcoal-950 dark:hover:bg-marigold-300 dark:disabled:bg-charcoal-700 dark:disabled:text-sage-400"
             >
-              <ScanFace className="h-4 w-4" />
+              <ScanFace className="h-4 w-4 shrink-0" />
               {matchState === 'scanning'
-                ? 'Scanning in RAM...'
+                ? tr('Scanning in RAM...', 'RAM ನಲ್ಲಿ ಸ್ಕ್ಯಾನ್ ಆಗುತ್ತಿದೆ...')
                 : completed && matchState === 'low_light'
-                  ? 'Retry Live Match'
-                  : 'Run Live Match'}
+                  ? tr('Retry Live Match', 'ಲೈವ್ ಹೊಂದಾಣಿಕೆ ಮರುಪ್ರಯತ್ನಿಸಿ')
+                  : tr('Run Live Match', 'ಲೈವ್ ಹೊಂದಾಣಿಕೆ ನಡೆಸಿ')}
             </button>
             <button
               type="button"
               onClick={onReset}
-              className="inline-flex items-center justify-center gap-1.5 rounded-full border border-[#D6D3C8] bg-white px-4 py-2.5 text-xs font-semibold text-charcoal-700 transition hover:bg-[#F3F2EC] dark:border-charcoal-600 dark:bg-charcoal-800 dark:text-sage-200 dark:hover:bg-charcoal-700"
+              className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-full border border-[#D6D3C8] bg-white px-4 py-2.5 text-center text-xs font-semibold leading-snug text-charcoal-700 whitespace-normal break-words transition hover:bg-[#F3F2EC] dark:border-charcoal-600 dark:bg-charcoal-800 dark:text-sage-200 dark:hover:bg-charcoal-700"
             >
-              <RotateCcw className="h-3.5 w-3.5" />
-              Reset / Next Customer
+              <RotateCcw className="h-3.5 w-3.5 shrink-0" />
+              {tr('Reset / Next Customer', 'ಮರುಹೊಂದಿಸಿ / ಮುಂದಿನ ಗ್ರಾಹಕ')}
             </button>
           </div>
           {!hasRealFrame && matchState !== 'scanning' && (
             <p className="text-[11px] font-medium text-charcoal-500 dark:text-sage-300/80">
-              Capture a live camera frame or upload a selfie to run the match.
+              {tr(
+                'Capture a live camera frame or upload a selfie to run the match.',
+                'ಹೊಂದಾಣಿಕೆ ನಡೆಸಲು ಲೈವ್ ಕ್ಯಾಮೆರಾ ಫ್ರೇಮ್ ಸೆರೆಹಿಡಿಯಿರಿ ಅಥವಾ ಸೆಲ್ಫಿ ಅಪ್‌ಲೋಡ್ ಮಾಡಿ.'
+              )}
             </p>
           )}
         </div>
       </div>
 
       {(isAltId || locked) && (
-        <div className="mt-3 flex items-center justify-between gap-2">
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
           <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-charcoal-500 dark:text-sage-300/75">
-            <ShieldCheck className="h-3.5 w-3.5 text-[#0B3423] dark:text-sage-300" />
-            0 bytes biometric data stored
+            <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-[#0B3423] dark:text-sage-300" />
+            {tr('0 bytes biometric data stored', '0 ಬೈಟ್ಸ್ ಬಯೋಮೆಟ್ರಿಕ್ ಡೇಟಾ ಸಂಗ್ರಹ')}
           </span>
           <button
             type="button"
             onClick={onReset}
-            className="inline-flex items-center gap-1.5 rounded-full border border-[#D6D3C8] bg-white px-3.5 py-1.5 text-xs font-semibold text-charcoal-700 transition hover:bg-[#F3F2EC] dark:border-charcoal-600 dark:bg-charcoal-800 dark:text-sage-200"
+            className="inline-flex items-center gap-1.5 rounded-full border border-[#D6D3C8] bg-white px-3.5 py-1.5 text-xs font-semibold leading-snug text-charcoal-700 whitespace-normal break-words transition hover:bg-[#F3F2EC] dark:border-charcoal-600 dark:bg-charcoal-800 dark:text-sage-200"
           >
-            <RotateCcw className="h-3 w-3" />
-            Reset / Next Customer
+            <RotateCcw className="h-3 w-3 shrink-0" />
+            {tr('Reset / Next Customer', 'ಮರುಹೊಂದಿಸಿ / ಮುಂದಿನ ಗ್ರಾಹಕ')}
           </button>
         </div>
       )}

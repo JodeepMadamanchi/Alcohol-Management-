@@ -1,9 +1,8 @@
 import React from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { LogOut, ShieldAlert } from 'lucide-react';
-import { ROLE_LABELS } from '../../api/client';
 import { useAuth } from '../../context/AuthContext';
-import { useLanguage } from '../../i18n';
+import { translateRole, useLanguage } from '../../i18n';
 import { BrandMark } from '../ui/BrandMark';
 import { LanguageToggle } from '../ui/LanguageToggle';
 import { ThemeToggle } from '../ui/ThemeToggle';
@@ -26,7 +25,7 @@ export function PortalShell({
   children,
 }) {
   const { user, logout } = useAuth();
-  const { t } = useLanguage();
+  const { lang, t } = useLanguage();
   const navigate = useNavigate();
 
   const handleLogout = () => {
@@ -36,7 +35,7 @@ export function PortalShell({
 
   const resolvedBanner = bannerText || t('app.demoBanner');
   const resolvedSidebarLabel =
-    sidebarLabel || (user ? ROLE_LABELS[user.role] || user.role : 'Portal');
+    sidebarLabel || (user ? translateRole(user.role, lang) : t('app.portal'));
   const resolvedOperatorName = operatorName || user?.full_name;
   const resolvedOperatorEmail = operatorEmail || user?.email;
 
@@ -54,7 +53,7 @@ export function PortalShell({
       >
         <span className="inline-flex items-center gap-1.5">
           <ShieldAlert className="h-3.5 w-3.5 shrink-0 text-marigold-300" />
-          <span>{resolvedBanner}</span>
+          <span className="whitespace-normal break-words">{resolvedBanner}</span>
         </span>
       </div>
 
@@ -66,10 +65,10 @@ export function PortalShell({
           }`}
         >
           <Link to="/" className="mb-5 shrink-0 focus:outline-none">
-            <BrandMark />
+            <BrandMark subtitle={t('landing.brandSubtitle')} />
           </Link>
 
-          <div className="mb-2 shrink-0 px-2 text-[10px] font-bold uppercase tracking-[0.16em] text-charcoal-600/70 dark:text-sage-300/60">
+          <div className="mb-2 shrink-0 px-2 text-[10px] font-bold uppercase tracking-[0.14em] leading-snug break-words text-charcoal-600/70 dark:text-sage-300/60">
             {resolvedSidebarLabel}
           </div>
 
@@ -114,13 +113,13 @@ export function PortalShell({
             <button
               type="button"
               onClick={handleLogout}
-              className={`mt-2.5 inline-flex w-full items-center justify-center gap-2 rounded-xl border px-3 py-2 text-xs font-semibold text-charcoal-600 transition dark:border-charcoal-700 dark:text-sage-200 dark:hover:bg-charcoal-800 ${
+              className={`mt-2.5 inline-flex w-full items-center justify-center gap-2 rounded-xl border px-3 py-2 text-xs font-semibold text-charcoal-600 whitespace-normal break-words transition dark:border-charcoal-700 dark:text-sage-200 dark:hover:bg-charcoal-800 ${
                 shopkeeperTheme
                   ? 'border-[#E5E3DA] hover:bg-[#F3F2EC]'
                   : 'border-sage-200 hover:bg-sage-100'
               }`}
             >
-              <LogOut className="h-3.5 w-3.5" />
+              <LogOut className="h-3.5 w-3.5 shrink-0" />
               {t('nav.signOut')}
             </button>
           </div>
@@ -129,18 +128,18 @@ export function PortalShell({
         {/* Main Content */}
         <div className="flex min-w-0 flex-1 flex-col">
           <header
-            className={`flex items-center justify-between gap-4 border-b px-5 py-4 backdrop-blur-sm dark:border-charcoal-800 dark:bg-charcoal-900/80 sm:px-8 ${
+            className={`flex flex-wrap items-center justify-between gap-4 border-b px-5 py-4 backdrop-blur-sm dark:border-charcoal-800 dark:bg-charcoal-900/80 sm:px-8 ${
               shopkeeperTheme
                 ? 'border-[#E5E3DA] bg-white/95'
                 : 'border-sage-200/80 bg-cream-50/80'
             }`}
           >
-            <div className="min-w-0">
-              <h1 className="text-xl font-extrabold tracking-tight text-forest-900 dark:text-cream-50 sm:text-2xl">
+            <div className="min-w-0 flex-1">
+              <h1 className="text-xl font-extrabold tracking-tight leading-snug break-words text-forest-900 dark:text-cream-50 sm:text-2xl">
                 {title}
               </h1>
               {subtitle && (
-                <p className="truncate text-xs text-charcoal-600 dark:text-sage-300 sm:text-sm">
+                <p className="mt-0.5 text-xs leading-relaxed break-words text-charcoal-600 dark:text-sage-300 sm:text-sm">
                   {subtitle}
                 </p>
               )}
@@ -151,9 +150,9 @@ export function PortalShell({
               <button
                 type="button"
                 onClick={handleLogout}
-                className="inline-flex items-center gap-1.5 rounded-full border border-sage-200 bg-cream-50 px-3 py-1.5 text-xs font-semibold text-charcoal-600 hover:bg-sage-100 dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-sage-200 lg:hidden"
+                className="inline-flex items-center gap-1.5 rounded-full border border-sage-200 bg-cream-50 px-3 py-1.5 text-xs font-semibold whitespace-normal text-charcoal-600 hover:bg-sage-100 dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-sage-200 lg:hidden"
               >
-                <LogOut className="h-3.5 w-3.5" />
+                <LogOut className="h-3.5 w-3.5 shrink-0" />
                 {t('nav.exit')}
               </button>
             </div>
@@ -161,7 +160,7 @@ export function PortalShell({
 
           {navItems.length > 0 && (
             <div
-              className={`flex gap-2 overflow-x-auto border-b px-4 py-2.5 dark:border-charcoal-800 dark:bg-charcoal-900 lg:hidden ${
+              className={`flex flex-wrap gap-2 border-b px-4 py-2.5 dark:border-charcoal-800 dark:bg-charcoal-900 lg:hidden ${
                 shopkeeperTheme ? 'border-[#E5E3DA] bg-white' : 'border-sage-200/80 bg-cream-50'
               }`}
             >
@@ -173,7 +172,7 @@ export function PortalShell({
                     key={item.id}
                     type="button"
                     onClick={() => onTabChange && onTabChange(item.id)}
-                    className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
+                    className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold leading-snug whitespace-normal break-words transition ${
                       isActive
                         ? shopkeeperTheme
                           ? 'bg-[#0B3423] text-white dark:bg-marigold-400 dark:text-charcoal-950'
@@ -181,7 +180,7 @@ export function PortalShell({
                         : 'border border-sage-200 bg-cream-100 text-charcoal-600 dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-sage-200'
                     }`}
                   >
-                    {Icon && <Icon className="h-3.5 w-3.5" />}
+                    {Icon && <Icon className="h-3.5 w-3.5 shrink-0" />}
                     {item.label}
                   </button>
                 );

@@ -104,18 +104,31 @@ export const RETAIL_PACKS: RetailPack[] = [
   { id: 'wn-750', category: 'wine', labelEn: 'Bottle', labelKn: 'ಬಾಟಲಿ', sizeLabel: '750 ml', volumeMl: 750, abv: 12, eqMl: computeSpiritsEqMl(750, 12), units: mlToUnits(computeSpiritsEqMl(750, 12)) },
 ];
 
-export function formatPackSummary(pack: RetailPack | null | undefined): string {
-  if (!pack) return 'Custom Spirits';
+export function formatPackSummary(
+  pack: RetailPack | null | undefined,
+  lang: 'en' | 'kn' = 'en'
+): string {
+  if (!pack) return lang === 'kn' ? 'ಕಸ್ಟಮ್ ಸ್ಪಿರಿಟ್ಸ್' : 'Custom Spirits';
   if (pack.category === 'spirits') {
-    return `${pack.sizeLabel} Spirits (${pack.labelEn})`;
+    return lang === 'kn'
+      ? `${pack.sizeLabel} ಸ್ಪಿರಿಟ್ಸ್ (${pack.labelKn})`
+      : `${pack.sizeLabel} Spirits (${pack.labelEn})`;
   }
   const catLabel =
-    pack.category === 'mild_beer'
-      ? 'Mild Beer'
-      : pack.category === 'strong_beer'
-        ? 'Strong Beer'
-        : 'Wine';
-  return `${pack.sizeLabel} ${catLabel} (${pack.eqMl} ml eq.)`;
+    lang === 'kn'
+      ? pack.category === 'mild_beer'
+        ? 'ಮೈಲ್ಡ್ ಬಿಯರ್'
+        : pack.category === 'strong_beer'
+          ? 'ಸ್ಟ್ರಾಂಗ್ ಬಿಯರ್'
+          : 'ವೈನ್'
+      : pack.category === 'mild_beer'
+        ? 'Mild Beer'
+        : pack.category === 'strong_beer'
+          ? 'Strong Beer'
+          : 'Wine';
+  return lang === 'kn'
+    ? `${pack.sizeLabel} ${catLabel} (${pack.eqMl} ml ಸಮಾನ)`
+    : `${pack.sizeLabel} ${catLabel} (${pack.eqMl} ml eq.)`;
 }
 
 /**
@@ -192,35 +205,76 @@ export function getFitLine(remainingMl: number, lang: 'en' | 'kn' = 'en'): strin
 /**
  * Derive a readable pack description for transaction rows in History / Admin tables.
  */
-export function describeTransactionPack(txn: {
-  pack_label?: string;
-  items_summary?: string;
-  total_volume_ml?: number;
-  total_units?: number;
-}): string {
-  if (txn?.pack_label) return txn.pack_label;
-  if (txn?.items_summary) return txn.items_summary;
+export function describeTransactionPack(
+  txn: {
+    pack_label?: string;
+    items_summary?: string;
+    total_volume_ml?: number;
+    total_units?: number;
+  },
+  lang: 'en' | 'kn' = 'en'
+): string {
+  const translateLabel = (raw: string) => {
+    if (lang !== 'kn') return raw;
+    return raw
+      .replace(/\bMild Beer\b/gi, 'ಮೈಲ್ಡ್ ಬಿಯರ್')
+      .replace(/\bStrong Beer\b/gi, 'ಸ್ಟ್ರಾಂಗ್ ಬಿಯರ್')
+      .replace(/\bSpirits\b/gi, 'ಸ್ಪಿರಿಟ್ಸ್')
+      .replace(/\bWine\b/gi, 'ವೈನ್')
+      .replace(/\bQuarter\b/gi, 'ಕ್ವಾರ್ಟರ್')
+      .replace(/\bHalf\b/gi, 'ಹಾಫ್')
+      .replace(/\bFull\b/gi, 'ಫುಲ್')
+      .replace(/\bNip\b/gi, 'ನಿಪ್')
+      .replace(/\bCan\b/gi, 'ಕ್ಯಾನ್')
+      .replace(/\bBottle\b/gi, 'ಬಾಟಲಿ')
+      .replace(/\bDrink\b/gi, 'ಪಾನೀಯ')
+      .replace(/\bCustom\b/gi, 'ಕಸ್ಟಮ್')
+      .replace(/\beq\./gi, 'ಸಮಾನ');
+  };
+  if (txn?.pack_label) return translateLabel(txn.pack_label);
+  if (txn?.items_summary) return translateLabel(txn.items_summary);
   const eqMl = unitsToMl(txn?.total_units);
   const volMl = Math.round(Number(txn?.total_volume_ml || 0));
   if (volMl > 0 && Math.abs(volMl - eqMl) <= 3) {
     const nick =
-      volMl === 90
-        ? ' (Nip)'
-        : volMl === 180
-          ? ' (Quarter)'
-          : volMl === 375
-            ? ' (Half)'
-            : volMl === 750
-              ? ' (Full)'
-              : '';
-    return `${volMl} ml Spirits${nick}`;
+      lang === 'kn'
+        ? volMl === 90
+          ? ' (ನಿಪ್)'
+          : volMl === 180
+            ? ' (ಕ್ವಾರ್ಟರ್)'
+            : volMl === 375
+              ? ' (ಹಾಫ್)'
+              : volMl === 750
+                ? ' (ಫುಲ್)'
+                : ''
+        : volMl === 90
+          ? ' (Nip)'
+          : volMl === 180
+            ? ' (Quarter)'
+            : volMl === 375
+              ? ' (Half)'
+              : volMl === 750
+                ? ' (Full)'
+                : '';
+    return lang === 'kn' ? `${volMl} ml ಸ್ಪಿರಿಟ್ಸ್${nick}` : `${volMl} ml Spirits${nick}`;
   }
   if (volMl > 0 && eqMl > 0) {
     const impliedAbv = (eqMl / volMl) * SPIRITS_REF_ABV;
-    if (impliedAbv <= 6.2) return `${volMl} ml Mild Beer (${eqMl} ml eq.)`;
-    if (impliedAbv <= 9.8) return `${volMl} ml Strong Beer (${eqMl} ml eq.)`;
-    if (impliedAbv <= 15) return `${volMl} ml Wine (${eqMl} ml eq.)`;
-    return `${volMl} ml Drink (${eqMl} ml eq.)`;
+    if (impliedAbv <= 6.2)
+      return lang === 'kn'
+        ? `${volMl} ml ಮೈಲ್ಡ್ ಬಿಯರ್ (${eqMl} ml ಸಮಾನ)`
+        : `${volMl} ml Mild Beer (${eqMl} ml eq.)`;
+    if (impliedAbv <= 9.8)
+      return lang === 'kn'
+        ? `${volMl} ml ಸ್ಟ್ರಾಂಗ್ ಬಿಯರ್ (${eqMl} ml ಸಮಾನ)`
+        : `${volMl} ml Strong Beer (${eqMl} ml eq.)`;
+    if (impliedAbv <= 15)
+      return lang === 'kn'
+        ? `${volMl} ml ವೈನ್ (${eqMl} ml ಸಮಾನ)`
+        : `${volMl} ml Wine (${eqMl} ml eq.)`;
+    return lang === 'kn'
+      ? `${volMl} ml ಪಾನೀಯ (${eqMl} ml ಸಮಾನ)`
+      : `${volMl} ml Drink (${eqMl} ml eq.)`;
   }
-  return `${eqMl} ml spirits eq.`;
+  return lang === 'kn' ? `${eqMl} ml ಸ್ಪಿರಿಟ್ಸ್ ಸಮಾನ` : `${eqMl} ml spirits eq.`;
 }
